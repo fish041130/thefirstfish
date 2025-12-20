@@ -1,0 +1,223 @@
+<!--订单详情 + 退票功能-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单详情 - 长途汽车订票系统</title>
+  <link rel="stylesheet" href="../public/css/style.css">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+    .navbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 20px;
+      background: #2196F3;
+      color: white;
+    }
+    .navbar .logo {
+      font-size: 18px;
+      font-weight: bold;
+    }
+    .nav-links {
+      display: flex;
+      gap: 15px;
+      align-items: center;
+    }
+    .nav-links a {
+      color: white;
+      text-decoration: none;
+    }
+    .btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: #f44336;
+      color: white;
+    }
+    .container {
+      width: 800px;
+      margin: 30px auto;
+      padding: 20px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+    }
+    .order-detail h3 {
+      margin-bottom: 20px;
+      color: #333;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 10px;
+    }
+    .detail-item {
+      margin-bottom: 15px;
+      font-size: 16px;
+    }
+    .detail-item span {
+      font-weight: bold;
+      color: #2196F3;
+    }
+    .action-btn {
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 导航栏（含“我的订单”入口） -->
+  <nav class="navbar">
+    <div class="logo">长途汽车订票系统</div>
+    <div class="nav-links">
+      <a href="./index.html">车次查询</a>
+      <a href="./myOrders.html">我的订单</a>
+      <span id="userInfo">加载中...</span>
+      <button id="logoutBtn" class="btn">退出登录</button>
+    </div>
+  </nav>
+
+  <!-- 订单详情内容 -->
+  <div class="container order-detail">
+    <h3>订单详情</h3>
+    <div class="detail-item">订单号：<span id="orderNo">-</span></div>
+    <div class="detail-item">线路名称：<span id="routeName">-</span></div>
+    <div class="detail-item">票价类型：<span id="ticketType">-</span></div>
+    <div class="detail-item">票价：<span id="ticketPrice">-</span></div>
+    <div class="detail-item">取票方式：<span id="ticketForm">-</span></div>
+    <div class="detail-item">接收信息：<span id="contactInfo">-</span></div>
+    <div class="detail-item">订单状态：<span id="ticketStatus">-</span></div>
+    <div class="detail-item">创建时间：<span id="createTime">-</span></div>
+
+    <!-- 退票按钮（仅已支付的可退票订单显示） -->
+    <div class="action-btn">
+      <button id="refundBtn" class="btn" style="display: none;">申请退票</button>
+      <span id="statusTip"></span>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script>
+    // 1. 登录验证
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
+    const checkLogin = () => {
+      if (!token || !user) {
+        alert('请先登录！');
+        window.location.href = './login.html';
+        return false;
+      }
+      return true;
+    };
+
+    // 2. 创建带Token的请求实例
+    const api = axios.create({
+      baseURL: 'http://localhost:3000/api',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    // 3. 渲染用户信息
+    const renderUserInfo = async () => {
+      if (!checkLogin()) return;
+      try {
+        const res = await api.get('/users/info');
+        document.getElementById('userInfo').textContent = `欢迎，${res.data.user.real_name}`;
+      } catch (error) {
+        alert('登录状态失效，请重新登录！');
+        localStorage.clear();
+        window.location.href = './login.html';
+      }
+    };
+
+    // 4. 退出登录
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      if (confirm('确定退出登录？')) {
+        localStorage.clear();
+        window.location.href = './login.html';
+      }
+    });
+
+    // 5. 获取URL中的订单号
+    const getOrderNo = () => {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('orderNo');
+    };
+    const orderNo = getOrderNo();
+    if (!orderNo) {
+      alert('无效的订单号！');
+      window.location.href = './myOrders.html';
+    }
+
+    // 6. 获取并渲染订单详情
+    const getOrderDetail = async () => {
+      if (!checkLogin()) return;
+      try {
+        const res = await api.get(`/orders/orderNo/${orderNo}`);
+        const order = res.data;
+
+        // 渲染详情信息
+        document.getElementById('orderNo').textContent = order.order_no;
+        document.getElementById('routeName').textContent = order.route_name || '未知线路';
+        document.getElementById('ticketType').textContent = order.ticket_type === 'refundable' ? '可退票' : '不可退票';
+        document.getElementById('ticketPrice').textContent = `¥${order.ticket_price}`;
+        
+        // 格式化取票方式+联系方式
+        const ticketFormMap = { 'email': '邮箱接收', 'phone': '手机接收', 'station': '车站取票' };
+        document.getElementById('ticketForm').textContent = ticketFormMap[order.ticket_form] || '未知方式';
+        let contactInfo = '无';
+        if (order.ticket_form === 'email' && order.email) contactInfo = order.email;
+        if (order.ticket_form === 'phone' && order.phone) contactInfo = order.phone;
+        document.getElementById('contactInfo').textContent = contactInfo;
+        
+        // 格式化订单状态
+        const statusMap = { 'pending': '待支付', 'paid': '已支付', 'refunded': '已退票', 'cancelled': '已取消' };
+        document.getElementById('ticketStatus').textContent = statusMap[order.ticket_status] || '未知状态';
+        document.getElementById('createTime').textContent = order.create_time || '未知时间';
+
+        // 显示退票按钮（仅“已支付+可退票”的订单）
+        if (order.ticket_status === 'paid' && order.ticket_type === 'refundable') {
+          document.getElementById('refundBtn').style.display = 'inline-block';
+          // 绑定退票事件
+          document.getElementById('refundBtn').addEventListener('click', () => refundOrder(order.id));
+        } else {
+          let tip = '';
+          if (order.ticket_status !== 'paid') tip = '当前状态无法退票';
+          if (order.ticket_type !== 'refundable') tip = '该订单为不可退票类型';
+          document.getElementById('statusTip').textContent = tip;
+        }
+      } catch (error) {
+        console.error('获取订单详情失败：', error);
+        alert('获取订单详情失败，请返回我的订单页重试！');
+        window.location.href = './myOrders.html';
+      }
+    };
+
+    // 7. 申请退票
+    const refundOrder = async (orderId) => {
+      if (!confirm('确定申请退票吗？退票后余票将自动恢复~')) return;
+      try {
+        await api.put(`/orders/${orderId}/refund`);
+        alert('退票成功！已为你恢复对应线路的余票');
+        window.location.href = './myOrders.html'; // 退票后跳回我的订单
+      } catch (error) {
+        console.error('退票失败：', error);
+        alert('退票失败，请重试！');
+      }
+    };
+
+    // 8. 初始化页面
+    window.onload = async () => {
+      if (checkLogin()) {
+        await renderUserInfo();
+        await getOrderDetail();
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 <!--首页（车次查询）-->
+<!--首页（车次查询）-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -28,6 +29,12 @@
       display: flex;
       align-items: center;
       gap: 15px;
+    }
+    /* 新增：我的订单链接样式（匹配原有风格） */
+    .navbar .user-info .order-link {
+      color: white;
+      text-decoration: none;
+      cursor: pointer;
     }
     .navbar .logout-btn {
       padding: 5px 10px;
@@ -108,16 +115,18 @@
   </style>
 </head>
 <body>
-  <!-- 导航栏 -->
+  <!-- 导航栏（仅新增“我的订单”链接，其他不变） -->
   <div class="navbar">
     <div class="logo">长途汽车订票系统</div>
     <div class="user-info">
+      <!-- 新增：我的订单入口 -->
+      <a href="./myOrders.html" class="order-link">我的订单</a>
       <span id="userName">加载中...</span>
       <button class="logout-btn" onclick="handleLogout()">退出登录</button>
     </div>
   </div>
 
-  <!-- 主容器 -->
+  <!-- 主容器（完全未改动） -->
   <div class="container">
     <!-- 查询框 -->
     <div class="search-box">

@@ -1,4 +1,4 @@
-<!--我的订单-->
+<!--我的订单页-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -6,6 +6,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>我的订单 - 长途汽车订票系统</title>
   <link rel="stylesheet" href="../public/css/style.css">
+  <style>
+    /* 基础样式兜底 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+    .navbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 15px 20px;
+      background: #2196F3;
+      color: white;
+    }
+    .navbar .logo {
+      font-size: 18px;
+      font-weight: bold;
+    }
+    .nav-links {
+      display: flex;
+      gap: 15px;
+      align-items: center;
+    }
+    .nav-links a {
+      color: white;
+      text-decoration: none;
+    }
+    .btn {
+      padding: 6px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: #f44336;
+      color: white;
+    }
+    /* 补充btn-sm样式（修复按钮大小） */
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 14px;
+    }
+    .container {
+      width: 1200px;
+      margin: 30px auto;
+    }
+    .order-box {
+      padding: 20px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+    }
+    .order-box h3 {
+      margin-bottom: 20px;
+      color: #333;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 12px;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    th {
+      background: #f5f5f5;
+    }
+    .loading {
+      text-align: center;
+      padding: 20px;
+      color: #999;
+    }
+  </style>
 </head>
 <body>
   <!-- 导航栏 -->
@@ -13,161 +86,146 @@
     <div class="logo">长途汽车订票系统</div>
     <div class="nav-links">
       <a href="./index.html">车次查询</a>
-      <a href="./myOrders.html" class="active">我的订单</a>
+      <a href="./myOrders.html">我的订单</a>
       <span id="userInfo">加载中...</span>
-      <button id="logoutBtn" class="btn btn-sm">退出登录</button>
+      <button id="logoutBtn" class="btn">退出登录</button>
     </div>
   </nav>
 
   <!-- 主内容 -->
   <div class="container">
-    <div class="route-list">
+    <div class="order-box">
       <h3>我的订单</h3>
-      <table>
+      <table id="orderTable">
         <thead>
           <tr>
-            <<th>订单号</</th>
-            <<th>线路名称</</th>
-            <<th>票价类型</</th>
-            <<th>票价</</th>
-            <<th>取票方式</</th>
-            <<th>订单状态</</th>
-            <<th>操作</</th>
+            <!-- 修复：删除多余的<符号，修正th标签语法 -->
+            <th>订单号</th>
+            <th>线路名称</th>
+            <th>票价类型</th>
+            <th>票价</th>
+            <th>取票方式</th>
+            <th>订单状态</th>
+            <th>操作</th>
           </tr>
         </thead>
-        <tbody id="orderBody">
-          <tr><td colspan="7">加载订单中...</td></tr>
+        <tbody>
+          <tr>
+            <td colspan="7" class="loading">加载订单中...</td>
+          </tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <script src="../node_modules/axios/dist/axios.min.js"></script>
+  <!-- 引入axios -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
+    // 1. 检查本地存储的Token（核心：恢复登录凭证）
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
+
+    // 2. 强制登录验证（Token丢失则跳转登录）
+    const checkLogin = () => {
+      if (!token || !user) {
+        alert('登录状态失效，请重新登录！');
+        window.location.href = './login.html';
+        return false;
+      }
+      return true;
+    };
+
+    // 3. 创建带Token的axios实例
     const api = axios.create({
       baseURL: 'http://localhost:3000/api',
-      timeout: 5000,
       headers: {
+        'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       }
     });
 
-    api.interceptors.request.use(
-      (config) => {
-        const token = localStorage.getItem('token');
-        if (token) {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
-        return config;
-      },
-      (error) => Promise.reject(error)
-    );
-
-    // 验证登录
-    const checkLogin = () => {
-      if (!localStorage.getItem('token')) {
-        alert('请先登录！');
-        window.location.href = './login.html';
-      }
-    };
-
-    // 渲染用户信息
+    // 4. 渲染用户信息
     const renderUserInfo = async () => {
+      if (!checkLogin()) return;
       try {
         const res = await api.get('/users/info');
-        document.getElementById('userInfo').textContent = `欢迎，${res.user.real_name}`;
+        document.getElementById('userInfo').textContent = `欢迎，${res.data.user.real_name}`;
       } catch (error) {
-        localStorage.removeItem('token');
         alert('登录状态失效，请重新登录！');
+        localStorage.clear(); // 清空无效信息
         window.location.href = './login.html';
       }
     };
 
-    // 退出登录
+    // 新增：查看订单详情跳转函数（核心修复）
+    const viewOrderDetail = (orderNo) => {
+      // 跳转到订单详情页（需确保orderDetail.html和当前页面同目录）
+      window.location.href = `./orderDetail.html?orderNo=${orderNo}`;
+    };
+
+    // 5. 加载并渲染订单
+    const renderOrders = async () => {
+      if (!checkLogin()) return;
+      const orderTableBody = document.getElementById('orderTable').querySelector('tbody');
+      try {
+        // 请求当前用户的订单列表（后端接口需根据Token中的用户ID查询）
+        const res = await api.get('/orders/my');
+        const orders = res.data;
+
+        if (orders.length === 0) {
+          orderTableBody.innerHTML = '<tr><td colspan="7" class="loading">暂无订单</td></tr>';
+          return;
+        }
+
+        // 渲染订单列表
+        let orderHtml = '';
+        orders.forEach(order => {
+          // 格式化票价类型、取票方式
+          const ticketType = order.ticketType;
+          const ticketFormMap = {
+            'email': '邮箱接收',
+            'phone': '手机接收',
+            'station': '车站取票'
+          };
+          const ticketForm = ticketFormMap[order.ticketForm] || '未知方式';
+
+          orderHtml += `
+            <tr>
+              <td>${order.orderNo}</td>
+              <td>${order.routeName}</td>
+              <td>${ticketType}</td>
+              <td>¥${order.ticketPrice}</td>
+              <td>${ticketForm}</td>
+              <td>${order.status || '已完成'}</td>
+              <td>
+                <!-- 修复：绑定查看详情点击事件，传入订单号 -->
+                <button class="btn btn-sm" onclick="viewOrderDetail('${order.orderNo}')">查看详情</button>
+              </td>
+            </tr>
+          `;
+        });
+        orderTableBody.innerHTML = orderHtml;
+      } catch (error) {
+        console.error('加载订单失败：', error);
+        orderTableBody.innerHTML = '<tr><td colspan="7" class="loading">加载订单失败，请重试</td></tr>';
+      }
+    };
+
+    // 6. 退出登录
     document.getElementById('logoutBtn').addEventListener('click', () => {
       if (confirm('确定退出登录？')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        localStorage.clear();
         window.location.href = './login.html';
       }
     });
 
-    // 渲染订单
-    const renderOrders = async () => {
-      try {
-        const res = await api.get('/orders/my');
-        const orderBody = document.getElementById('orderBody');
-        orderBody.innerHTML = '';
-
-        if (res.length === 0) {
-          orderBody.innerHTML = '<tr><td colspan="7">暂无订单</td></tr>';
-          return;
-        }
-
-        res.forEach(order => {
-          const ticketTypeText = order.ticket_type === 'refundable' ? '可退票' : '不可退票';
-          const statusText = {
-            'pending': '待支付',
-            'paid': '已支付',
-            'refunded': '已退票',
-            'cancelled': '已取消'
-          }[order.ticket_status] || '未知状态';
-
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${order.order_no}</td>
-            <td>${order.route_name || '未知线路'}</td>
-            <td>${ticketTypeText}</td>
-            <td>¥${order.ticket_price}</td>
-            <td>${order.ticket_form}</td>
-            <td>${statusText}</td>
-            <td>
-              ${order.ticket_status === 'paid' && order.ticket_type === 'refundable' 
-                ? `<button class="btn btn-sm" onclick="refundOrder(${order.id})">退票</button>` 
-                : ''
-              }
-              ${order.ticket_status === 'paid' 
-                ? `<button class="btn btn-sm" onclick="cancelOrder(${order.id})">取消</button>` 
-                : ''
-              }
-            </td>
-          `;
-          orderBody.appendChild(tr);
-        });
-      } catch (error) {
-        console.error('加载订单失败：', error);
-        document.getElementById('orderBody').innerHTML = '<tr><td colspan="7">加载订单失败</td></tr>';
+    // 7. 初始化页面
+    window.onload = async () => {
+      if (checkLogin()) {
+        await renderUserInfo();
+        await renderOrders();
       }
     };
-
-    // 退票
-    window.refundOrder = async (orderId) => {
-      if (!confirm('确定要退票吗？')) return;
-      try {
-        await api.put(`/orders/${orderId}/refund`);
-        alert('退票成功！');
-        renderOrders();
-      } catch (error) {
-        alert('退票失败：' + (error.response?.data?.message || '网络异常'));
-      }
-    };
-
-    // 取消订单
-    window.cancelOrder = async (orderId) => {
-      if (!confirm('确定要取消订单吗？')) return;
-      try {
-        await api.put(`/orders/${orderId}/cancel`);
-        alert('取消订单成功！');
-        renderOrders();
-      } catch (error) {
-        alert('取消失败：' + (error.response?.data?.message || '网络异常'));
-      }
-    };
-
-    // 初始化
-    checkLogin();
-    renderUserInfo();
-    renderOrders();
   </script>
 </body>
 </html>
