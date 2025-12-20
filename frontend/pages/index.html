@@ -1,0 +1,259 @@
+<!--首页（车次查询）-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>长途汽车订票系统-车次查询</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+    .navbar {
+      background-color: #2196F3;
+      color: white;
+      padding: 15px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .navbar .logo {
+      font-size: 18px;
+      font-weight: bold;
+    }
+    .navbar .user-info {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .navbar .logout-btn {
+      padding: 5px 10px;
+      background-color: #f44336;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .container {
+      width: 1200px;
+      margin: 30px auto;
+    }
+    .search-box {
+      padding: 20px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+    .search-box h3 {
+      margin-bottom: 15px;
+      color: #333;
+    }
+    .search-form {
+      display: flex;
+      gap: 15px;
+      align-items: flex-end;
+    }
+    .form-item {
+      flex: 1;
+    }
+    .form-item label {
+      display: block;
+      margin-bottom: 5px;
+      color: #666;
+    }
+    .form-item input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .search-btn {
+      padding: 10px 20px;
+      background-color: #2196F3;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .route-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 20px;
+    }
+    .route-table th, .route-table td {
+      padding: 12px;
+      border: 1px solid #ddd;
+      text-align: left;
+    }
+    .route-table th {
+      background-color: #f5f5f5;
+      color: #333;
+    }
+    .book-btn {
+      padding: 5px 10px;
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .no-data {
+      text-align: center;
+      padding: 20px;
+      color: #999;
+    }
+  </style>
+</head>
+<body>
+  <!-- 导航栏 -->
+  <div class="navbar">
+    <div class="logo">长途汽车订票系统</div>
+    <div class="user-info">
+      <span id="userName">加载中...</span>
+      <button class="logout-btn" onclick="handleLogout()">退出登录</button>
+    </div>
+  </div>
+
+  <!-- 主容器 -->
+  <div class="container">
+    <!-- 查询框 -->
+    <div class="search-box">
+      <h3>车次查询</h3>
+      <form class="search-form" onsubmit="handleSearch(event)">
+        <div class="form-item">
+          <label for="startStation">出发站</label>
+          <input type="text" id="startStation" placeholder="如：北京">
+        </div>
+        <div class="form-item">
+          <label for="endStation">终点站</label>
+          <input type="text" id="endStation" placeholder="如：上海">
+        </div>
+        <button type="submit" class="search-btn">查询</button>
+      </form>
+    </div>
+
+    <!-- 线路列表 -->
+    <table class="route-table">
+      <thead>
+        <tr>
+          <th>线路名称</th>
+          <th>出发站</th>
+          <th>终点站</th>
+          <th>发车时间</th>
+          <th>到达时间</th>
+          <th>可退票价格</th>
+          <th>不可退票价格</th>
+          <th>剩余座位</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="routeList">
+        <tr><td colspan="9" class="no-data">请先登录并查询车次</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <script>
+    // 初始化：检查登录状态
+    (async function init() {
+      // 1. 检查本地存储是否有Token
+      const token = localStorage.getItem('token');
+      if (!token) {
+        alert('未登录，请先登录！');
+        window.location.href = './login.html';
+        return;
+      }
+
+      // 2. 创建axios实例，自动携带Token
+      window.api = axios.create({
+        baseURL: 'http://localhost:3000/api',
+        headers: {
+          'Authorization': `Bearer ${token}`, // 核心：携带Token到请求头
+          'Content-Type': 'application/json'
+        }
+      });
+
+      // 3. 验证Token有效性，获取用户信息
+      try {
+        const res = await api.get('/users/info');
+        document.getElementById('userName').innerText = `欢迎：${res.data.user.real_name}`;
+        // 加载默认线路列表
+        loadRoutes();
+      } catch (error) {
+        // Token失效 → 清除本地存储并跳转登录
+        alert('登录状态失效，请重新登录！');
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = './login.html';
+      }
+    })();
+
+    // 加载线路列表
+    async function loadRoutes(params = {}) {
+      try {
+        const res = await api.get('/routes', { params });
+        const routes = res.data;
+        const routeList = document.getElementById('routeList');
+
+        if (routes.length === 0) {
+          routeList.innerHTML = '<tr><td colspan="9" class="no-data">暂无符合条件的车次</td></tr>';
+          return;
+        }
+
+        // 渲染线路列表
+        let html = '';
+        routes.forEach(route => {
+          html += `
+            <tr>
+              <td>${route.route_name}</td>
+              <td>${route.start_station}</td>
+              <td>${route.end_station}</td>
+              <td>${route.start_time}</td>
+              <td>${route.end_time}</td>
+              <td>¥${route.price_refundable}</td>
+              <td>¥${route.price_non_refundable}</td>
+              <td>${route.remaining_seats}座</td>
+              <td>
+                ${route.remaining_seats > 0 
+                  ? `<button class="book-btn" onclick="goBook(${route.id})">订票</button>` 
+                  : '<span style="color:#f44336">无票</span>'
+                }
+              </td>
+            </tr>
+          `;
+        });
+        routeList.innerHTML = html;
+      } catch (error) {
+        console.error('加载线路失败：', error);
+        document.getElementById('routeList').innerHTML = '<tr><td colspan="9" class="no-data">加载车次失败，请重试</td></tr>';
+      }
+    }
+
+    // 搜索车次
+    function handleSearch(event) {
+      event.preventDefault(); // 阻止表单默认提交
+      const startStation = document.getElementById('startStation').value.trim();
+      const endStation = document.getElementById('endStation').value.trim();
+      loadRoutes({ startStation, endStation });
+    }
+
+    // 跳转到订票页
+    function goBook(routeId) {
+      window.location.href = `./book.html?routeId=${routeId}`;
+    }
+
+    // 退出登录
+    function handleLogout() {
+      if (confirm('确定要退出登录吗？')) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = './login.html';
+      }
+    }
+  </script>
+</body>
+</html>

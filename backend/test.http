@@ -1,0 +1,32 @@
+### 测试用户登录接口（管理员账号）
+POST http://localhost:3000/api/users/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "123456"
+}
+
+### 测试用户注册接口（新增乘客）
+POST http://localhost:3000/api/users/register
+Content-Type: application/json
+
+{
+  "username": "test_user",
+  "password": "123456",
+  "real_name": "测试用户",
+  "phone": "13812345678",
+  "email": "test@example.com"
+}
+
+### 测试创建订单接口（需先登录，把下面的TOKEN替换成登录返回的token）
+POST http://localhost:3000/api/orders
+Content-Type: application/json
+Authorization: Bearer TOKEN
+
+{
+  "routeId": 1,
+  "ticketType": "refundable",
+  "ticketForm": "email",
+  "email": "test@example.com"
+}

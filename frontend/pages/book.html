@@ -1,0 +1,206 @@
+<!--订票页-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>在线订票 - 长途汽车订票系统</title>
+  <link rel="stylesheet" href="/public/css/style.css">
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <div class="logo">长途汽车订票系统</div>
+    <div class="nav-links">
+      <a href="/pages/index.html">车次查询</a>
+      <a href="/pages/myOrders.html">我的订单</a>
+      <span id="userInfo">加载中...</span>
+      <button id="logoutBtn" class="btn btn-sm">退出登录</button>
+    </div>
+  </nav>
+
+  <!-- 主内容 -->
+  <div class="container">
+    <div class="book-box">
+      <h3>在线订票</h3>
+      <!-- 线路信息 -->
+      <div id="routeInfo" class="route-info">
+        加载线路信息中...
+      </div>
+
+      <!-- 订票表单 -->
+      <form id="bookForm">
+        <div class="form-group">
+          <label>票价类型</label>
+          <div class="radio-group">
+            <label>
+              <input type="radio" name="ticketType" value="refundable" checked> 
+              可退票（¥<span id="refundablePrice">0</span>）
+            </label>
+            <label>
+              <input type="radio" name="ticketType" value="non_refundable"> 
+              不可退票（¥<span id="nonRefundablePrice">0</span>）
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>取票方式</label>
+          <div class="radio-group">
+            <label>
+              <input type="radio" name="ticketForm" value="email" checked> 邮箱接收（自行打印）
+            </label>
+            <label>
+              <input type="radio" name="ticketForm" value="phone"> 手机接收（电子票）
+            </label>
+            <label>
+              <input type="radio" name="ticketForm" value="station"> 车站取票
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group" id="emailGroup">
+          <label for="email">接收邮箱</label>
+          <input type="email" id="email" name="email" placeholder="请输入接收邮箱">
+        </div>
+
+        <div class="form-group" id="phoneGroup" style="display: none;">
+          <label for="phone">接收手机号</label>
+          <input type="tel" id="phone" name="phone" placeholder="请输入接收手机号">
+        </div>
+
+        <div class="form-group">
+          <button type="submit" class="btn">提交订单</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module">
+    import app from '../public/js/main.js';
+
+    // 验证登录状态
+    if (!app.config.globalProperties.$isLogin()) {
+      app.config.globalProperties.$goLogin();
+    }
+
+    // 渲染用户信息
+    const renderUserInfo = async () => {
+      try {
+        const res = await app.config.globalProperties.$api.user.getInfo();
+        document.getElementById('userInfo').textContent = `欢迎，${res.user.real_name}`;
+      } catch (error) {
+        app.config.globalProperties.$goLogin();
+      }
+    };
+
+    // 退出登录
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      if (confirm('确定退出登录？')) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = '/pages/login.html';
+      }
+    });
+
+    // 获取URL中的线路ID
+    const getRouteId = () => {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('routeId');
+    };
+    const routeId = getRouteId();
+    if (!routeId) {
+      alert('无效的线路ID！');
+      window.location.href = '/pages/index.html';
+    }
+
+    // 渲染线路信息
+    const renderRouteInfo = async () => {
+      try {
+        const res = await app.config.globalProperties.$api.route.getRouteById(routeId);
+        const route = res;
+        
+        // 渲染线路基本信息
+        document.getElementById('routeInfo').innerHTML = `
+          <h4>${route.route_name}</h4>
+          <p>出发站：${route.start_station} | 终点站：${route.end_station}</p>
+          <p>发车时间：${route.start_time} | 到达时间：${route.end_time}</p>
+          <p>剩余座位：${route.remaining_seats}座</p>
+        `;
+        
+        // 渲染票价
+        document.getElementById('refundablePrice').textContent = route.price_refundable;
+        document.getElementById('nonRefundablePrice').textContent = route.price_non_refundable;
+        
+        // 存储线路ID到表单
+        document.getElementById('bookForm').setAttribute('data-route-id', routeId);
+      } catch (error) {
+        console.error('加载线路信息失败：', error);
+        window.location.href = '/pages/index.html';
+      }
+    };
+
+    // 切换取票方式显示对应输入框
+    const bindTicketFormChange = () => {
+      const radioList = document.querySelectorAll('input[name="ticketForm"]');
+      radioList.forEach(radio => {
+        radio.addEventListener('change', (e) => {
+          const type = e.target.value;
+          document.getElementById('emailGroup').style.display = type === 'email' ? 'block' : 'none';
+          document.getElementById('phoneGroup').style.display = type === 'phone' ? 'block' : 'none';
+        });
+      });
+    };
+
+    // 提交订单
+    const submitOrder = async (e) => {
+      e.preventDefault();
+      
+      // 获取表单数据
+      const ticketType = document.querySelector('input[name="ticketType"]:checked').value;
+      const ticketForm = document.querySelector('input[name="ticketForm"]:checked').value;
+      const email = document.getElementById('email').value;
+      const phone = document.getElementById('phone').value;
+      const routeId = document.getElementById('bookForm').getAttribute('data-route-id');
+      
+      // 校验必填项
+      if (ticketForm === 'email' && !email) {
+        alert('请输入接收邮箱！');
+        return;
+      }
+      if (ticketForm === 'phone' && !phone) {
+        alert('请输入接收手机号！');
+        return;
+      }
+      
+      // 获取票价
+      const ticketPrice = ticketType === 'refundable' 
+        ? document.getElementById('refundablePrice').textContent 
+        : document.getElementById('nonRefundablePrice').textContent;
+      
+      try {
+        // 调用创建订单接口
+        const res = await app.config.globalProperties.$api.order.createOrder({
+          routeId,
+          ticketType,
+          ticketForm,
+          email: ticketForm === 'email' ? email : '',
+          phone: ticketForm === 'phone' ? phone : '',
+          ticketPrice
+        });
+        
+        alert(`订单创建成功！订单号：${res.orderNo}`);
+        window.location.href = '/pages/myOrders.html';
+      } catch (error) {
+        console.error('创建订单失败：', error);
+      }
+    };
+
+    // 初始化
+    renderUserInfo();
+    renderRouteInfo();
+    bindTicketFormChange();
+    document.getElementById('bookForm').addEventListener('submit', submitOrder);
+  </script>
+</body>
+</html>

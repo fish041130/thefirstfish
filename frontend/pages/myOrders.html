@@ -1,0 +1,173 @@
+<!--我的订单-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>我的订单 - 长途汽车订票系统</title>
+  <link rel="stylesheet" href="../public/css/style.css">
+</head>
+<body>
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <div class="logo">长途汽车订票系统</div>
+    <div class="nav-links">
+      <a href="./index.html">车次查询</a>
+      <a href="./myOrders.html" class="active">我的订单</a>
+      <span id="userInfo">加载中...</span>
+      <button id="logoutBtn" class="btn btn-sm">退出登录</button>
+    </div>
+  </nav>
+
+  <!-- 主内容 -->
+  <div class="container">
+    <div class="route-list">
+      <h3>我的订单</h3>
+      <table>
+        <thead>
+          <tr>
+            <<th>订单号</</th>
+            <<th>线路名称</</th>
+            <<th>票价类型</</th>
+            <<th>票价</</th>
+            <<th>取票方式</</th>
+            <<th>订单状态</</th>
+            <<th>操作</</th>
+          </tr>
+        </thead>
+        <tbody id="orderBody">
+          <tr><td colspan="7">加载订单中...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="../node_modules/axios/dist/axios.min.js"></script>
+  <script>
+    const api = axios.create({
+      baseURL: 'http://localhost:3000/api',
+      timeout: 5000,
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    api.interceptors.request.use(
+      (config) => {
+        const token = localStorage.getItem('token');
+        if (token) {
+          config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+      },
+      (error) => Promise.reject(error)
+    );
+
+    // 验证登录
+    const checkLogin = () => {
+      if (!localStorage.getItem('token')) {
+        alert('请先登录！');
+        window.location.href = './login.html';
+      }
+    };
+
+    // 渲染用户信息
+    const renderUserInfo = async () => {
+      try {
+        const res = await api.get('/users/info');
+        document.getElementById('userInfo').textContent = `欢迎，${res.user.real_name}`;
+      } catch (error) {
+        localStorage.removeItem('token');
+        alert('登录状态失效，请重新登录！');
+        window.location.href = './login.html';
+      }
+    };
+
+    // 退出登录
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+      if (confirm('确定退出登录？')) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.location.href = './login.html';
+      }
+    });
+
+    // 渲染订单
+    const renderOrders = async () => {
+      try {
+        const res = await api.get('/orders/my');
+        const orderBody = document.getElementById('orderBody');
+        orderBody.innerHTML = '';
+
+        if (res.length === 0) {
+          orderBody.innerHTML = '<tr><td colspan="7">暂无订单</td></tr>';
+          return;
+        }
+
+        res.forEach(order => {
+          const ticketTypeText = order.ticket_type === 'refundable' ? '可退票' : '不可退票';
+          const statusText = {
+            'pending': '待支付',
+            'paid': '已支付',
+            'refunded': '已退票',
+            'cancelled': '已取消'
+          }[order.ticket_status] || '未知状态';
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${order.order_no}</td>
+            <td>${order.route_name || '未知线路'}</td>
+            <td>${ticketTypeText}</td>
+            <td>¥${order.ticket_price}</td>
+            <td>${order.ticket_form}</td>
+            <td>${statusText}</td>
+            <td>
+              ${order.ticket_status === 'paid' && order.ticket_type === 'refundable' 
+                ? `<button class="btn btn-sm" onclick="refundOrder(${order.id})">退票</button>` 
+                : ''
+              }
+              ${order.ticket_status === 'paid' 
+                ? `<button class="btn btn-sm" onclick="cancelOrder(${order.id})">取消</button>` 
+                : ''
+              }
+            </td>
+          `;
+          orderBody.appendChild(tr);
+        });
+      } catch (error) {
+        console.error('加载订单失败：', error);
+        document.getElementById('orderBody').innerHTML = '<tr><td colspan="7">加载订单失败</td></tr>';
+      }
+    };
+
+    // 退票
+    window.refundOrder = async (orderId) => {
+      if (!confirm('确定要退票吗？')) return;
+      try {
+        await api.put(`/orders/${orderId}/refund`);
+        alert('退票成功！');
+        renderOrders();
+      } catch (error) {
+        alert('退票失败：' + (error.response?.data?.message || '网络异常'));
+      }
+    };
+
+    // 取消订单
+    window.cancelOrder = async (orderId) => {
+      if (!confirm('确定要取消订单吗？')) return;
+      try {
+        await api.put(`/orders/${orderId}/cancel`);
+        alert('取消订单成功！');
+        renderOrders();
+      } catch (error) {
+        alert('取消失败：' + (error.response?.data?.message || '网络异常'));
+      }
+    };
+
+    // 初始化
+    checkLogin();
+    renderUserInfo();
+    renderOrders();
+  </script>
+</body>
+</html>
