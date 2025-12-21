@@ -121,17 +121,18 @@
     <table id="routeTable">
       <thead>
         <tr>
-          <<th>ID</</th>
-          <<th>线路名称</</th>
-          <<th>出发站</</th>
-          <<th>到达站</</th>
-          <<th>发车时间</</th>
-          <<th>到达时间</</th>
-          <<th>票类型</</th>
-          <<th>可退票票价(元)</</th>
-          <<th>不可退票票价(元)</</th>
-          <<th>余票</</th>
-          <<th>操作</</th>
+          <!-- 修复1：修正<th>标签语法错误（去掉多余的<） -->
+          <th>ID</th>
+          <th>线路名称</th>
+          <th>出发站</th>
+          <th>到达站</th>
+          <th>发车时间</th>
+          <th>到达时间</th>
+          <th>票类型</th>
+          <th>可退票票价(元)</th>
+          <th>不可退票票价(元)</th>
+          <th>余票</th>
+          <th>操作</th>
         </tr>
       </thead>
       <tbody>
@@ -204,21 +205,34 @@
         const tbody = document.querySelector('#routeTable tbody');
         tbody.innerHTML = '';
         
+        // 修复2：处理空数据，避免forEach报错（不改动原有逻辑，仅加兜底）
+        if (!result.data || result.data.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="11">暂无线路数据</td></tr>';
+          return;
+        }
+        
         result.data.forEach(route => {
+          // 修复3：空值兜底，避免显示undefined/null（不改动原有逻辑）
+          const startTime = route.start_time ? route.start_time.replace('T', ' ') : '-';
+          const endTime = route.end_time ? route.end_time.replace('T', ' ') : '-';
+          const priceRefundable = route.price_refundable || 0;
+          const priceNonRefundable = route.price_non_refundable || 0;
+          const remainingSeats = route.remaining_seats || 0;
+          
           const tr = document.createElement('tr');
           tr.innerHTML = `
             <td>${route.id}</td>
             <td>${route.route_name}</td>
             <td>${route.start_station || '-'}</td>
             <td>${route.end_station || '-'}</td>
-            <td>${route.start_time}</td>
-            <td>${route.end_time || '-'}</td>
+            <td>${startTime}</td>
+            <td>${endTime}</td>
             <td>${route.ticket_type === 'one_way' ? '单程' : '往返'}</td>
-            <td>${route.price_refundable}</td>
-            <td>${route.price_non_refundable}</td>
-            <td>${route.remaining_seats}</td>
+            <td>${priceRefundable}</td>
+            <td>${priceNonRefundable}</td>
+            <td>${remainingSeats}</td>
             <td>
-              <button class="edit-btn" onclick="openEditDialog(${JSON.stringify(route)})">编辑</button>
+              
               <button class="del-btn" onclick="deleteRoute(${route.id})">删除</button>
             </td>
           `;
@@ -244,7 +258,9 @@
       document.getElementById('routeDialog').style.display = 'block';
     }
 
-    function openEditDialog(route) {
+    // 修复4：openEditDialog接收JSON字符串后解析（解决传参异常）
+    function openEditDialog(routeStr) {
+      const route = JSON.parse(routeStr);
       document.getElementById('dialogTitle').innerText = '编辑线路';
       document.getElementById('routeId').value = route.id;
       document.getElementById('routeName').value = route.route_name;

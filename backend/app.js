@@ -42,7 +42,9 @@ app.use(cors({
 
 app.use(express.json());
 
-// ========== 修正：静态资源目录指向你的实际前端文件夹「frontend」 ==========
+// ========== 新增：托管后端public目录（导出文件所在目录） ==========
+app.use(express.static(require('path').join(__dirname, 'public')));
+// ========== 原有：托管前端目录（保留不变） ==========
 app.use(express.static('frontend'));
 
 // 路由挂载（原有代码不变）

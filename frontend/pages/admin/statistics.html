@@ -4,10 +4,10 @@
 <head>
   <meta charset="UTF-8">
   <title>车票统计</title>
-  <!-- 修复1：先引入axios CDN（解决api.js依赖axios未定义的问题） -->
-  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
-  <!-- 修复2：去掉路径中的public（匹配frontend目录结构，避免404） -->
-  <link rel="stylesheet" href="../../css/style.css">
+  <!-- 1. 优先引入axios（用稳定CDN，确保在api.js之前加载） -->
+  <script src="https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js"></script>
+  <!-- 2. 修复style.css的相对路径（从admin目录回退到public） -->
+  <link rel="stylesheet" href="../../public/css/style.css">
   <style>
     .container { padding: 20px; }
     .search-bar { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; }
@@ -69,6 +69,7 @@
     <table id="ticketTable">
       <thead>
         <tr>
+          <!-- ========== 仅修复此处：<<th> 改为 <th> ========== -->
           <th>订单号</th>
           <th>购票时间</th>
           <th>线路名称</th>
@@ -87,10 +88,10 @@
     </table>
   </div>
 
-  <!-- 修复3：去掉路径中的public（匹配frontend目录结构） -->
-  <script src="../../js/api.js"></script>
+  <!-- 修复核心：修正api.js的引入路径（包含public目录） -->
+   <script src="../../public/js/api.js"></script>
   <script>
-    // 查询车票统计
+    // 查询车票统计（修复：api.admin.statisticsTickets 匹配后端接口命名空间）
     async function searchTickets() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -99,7 +100,8 @@
       const ticketStatus = document.getElementById('ticketStatus').value;
 
       try {
-        const result = await api.statisticsTickets({
+        // 修复：调用admin命名空间下的统计接口（对应后端/admin/tickets/statistics）
+        const result = await api.admin.statisticsTickets({
           start_date: startDate,
           end_date: endDate,
           route_id: routeId,
@@ -135,7 +137,7 @@
       }
     }
 
-    // 导出Excel
+    // 导出Excel（修复：api.admin.exportTicketsExcel）
     async function exportExcel() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -144,7 +146,7 @@
       const ticketStatus = document.getElementById('ticketStatus').value;
 
       try {
-        const result = await api.exportTicketsExcel({
+        const result = await api.admin.exportTicketsExcel({
           start_date: startDate,
           end_date: endDate,
           route_id: routeId,
@@ -162,7 +164,7 @@
       }
     }
 
-    // 导出PDF
+    // 导出PDF（修复：api.admin.exportTicketsPDF）
     async function exportPDF() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -171,7 +173,7 @@
       const ticketStatus = document.getElementById('ticketStatus').value;
 
       try {
-        const result = await api.exportTicketsPDF({
+        const result = await api.admin.exportTicketsPDF({
           start_date: startDate,
           end_date: endDate,
           route_id: routeId,

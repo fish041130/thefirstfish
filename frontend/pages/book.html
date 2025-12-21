@@ -145,11 +145,11 @@
             </label>
             <label>
               <input type="radio" name="crowdType" value="child" onchange="calculatePrice()"> 
-              儿童（8折）
+              儿童
             </label>
             <label>
               <input type="radio" name="crowdType" value="elderly" onchange="calculatePrice()"> 
-              老年人（8折）
+              老年人
             </label>
           </div>
         </div>
@@ -316,39 +316,85 @@
       return days < 0 ? 0 : days;
     };
 
-    // 计算价格（含优惠）（原有逻辑，完全不变）
-    const calculatePrice = () => {
+    // ========== 新增：工具函数 - 获取当前季节 ==========
+    const getCurrentSeason = () => {
+      const month = new Date().getMonth() + 1; // 月份从1开始
+      if (month >= 12 || month <= 2) return "冬季";
+      if (month >= 3 && month <= 5) return "春季";
+      if (month >= 6 && month <= 8) return "夏季";
+      if (month >= 9 && month <= 11) return "秋季";
+      return "不限";
+    };
+
+    // ========== 新增：工具函数 - 判断是否周末 ==========
+    const isWeekend = (departureTime) => {
+      const departDay = new Date(departureTime).getDay(); // 0=周日，6=周六
+      return departDay === 0 || departDay === 6 ? "1" : "0";
+    };
+
+    // 计算价格（含优惠）（核心修改：调用后端接口获取优惠规则）
+    const calculatePrice = async () => {
       if (!routeData) return;
       
-      // 获取选中的票价类型和数量
+      // 获取选中的票价类型和数量（原有逻辑不变）
       const ticketType = document.querySelector('input[name="ticketType"]:checked').value;
       const buyQuantity = Number(document.getElementById('buyQuantity').value) || 1;
       const crowdType = document.querySelector('input[name="crowdType"]:checked').value;
       
-      // 基础单价
+      // 基础单价（原有逻辑不变）
       const unitPrice = ticketType === 'refundable' 
         ? Number(routeData.price_refundable) 
         : Number(routeData.price_non_refundable);
       
-      // 原价总价
+      // 原价总价（原有逻辑不变）
       const originalPrice = unitPrice * buyQuantity;
       document.getElementById('originalPrice').textContent = originalPrice.toFixed(2);
       
-      // 模拟优惠计算（和后端逻辑一致，前端先展示，后端最终校验）
-      const advanceDays = calculateAdvanceDays(routeData.start_time);
-      let discountRate = 1;
+      // ========== 核心修改：调用后端优惠匹配接口 ==========
+      let discountRate = 1; // 默认无优惠
+      try {
+        // 组装接口参数
+        const advanceDays = calculateAdvanceDays(routeData.start_time);
+        const season = getCurrentSeason();
+        const isWeekendFlag = isWeekend(routeData.start_time);
+        const isChild = crowdType === 'child' ? "1" : "0";
+        const isElderly = crowdType === 'elderly' ? "1" : "0";
+        const ticketTypeApi = routeData.is_round_trip ? "round_trip" : "one_way";
+
+        // 调用后端优惠匹配接口
+        const res = await api.get('/users/discount-rules/match', {
+          params: {
+            season: season,
+            is_weekend: isWeekendFlag,
+            ticket_type: ticketTypeApi,
+            buy_quantity: buyQuantity,
+            advance_days: advanceDays,
+            is_child: isChild,
+            is_elderly: isElderly
+          }
+        });
+
+        // 若匹配到优惠规则，使用后端返回的折扣率
+        if (res.data.code === 200 && res.data.data) {
+          discountRate = Number(res.data.data.discount_rate);
+        }
+      } catch (error) {
+        // 接口调用失败时，降级使用原有硬编码优惠逻辑（兼容兜底）
+        console.error('获取优惠规则失败，使用兜底优惠逻辑：', error);
+        const advanceDays = calculateAdvanceDays(routeData.start_time);
+        discountRate = 1;
+        // 提前购票折扣
+        if (advanceDays >= 3) discountRate = 0.9;
+        // 人群折扣
+        if (crowdType === 'child' || crowdType === 'elderly') discountRate = 0.8;
+        // 周末折扣
+        const departDay = new Date(routeData.start_time).getDay();
+        if (departDay === 0 || departDay === 6) discountRate = 0.95;
+        // 数量折扣
+        if (buyQuantity >= 2) discountRate = Math.min(discountRate, 0.98);
+      }
       
-      // 提前购票折扣
-      if (advanceDays >= 3) discountRate = 0.9;
-      // 人群折扣
-      if (crowdType === 'child' || crowdType === 'elderly') discountRate = 0.8;
-      // 周末折扣
-      const departDay = new Date(routeData.start_time).getDay();
-      if (departDay === 0 || departDay === 6) discountRate = 0.95;
-      // 数量折扣
-      if (buyQuantity >= 2) discountRate = Math.min(discountRate, 0.98);
-      
-      // 优惠金额和最终价格
+      // 优惠金额和最终价格（原有逻辑不变）
       const discountAmount = originalPrice * (1 - discountRate);
       const finalPrice = originalPrice * discountRate;
       
@@ -422,7 +468,7 @@
       }
     };
 
-    // 初始化（原有逻辑，完全不变）
+    // 初始化（仅新增async，其余不变）
     window.onload = async () => {
       if (checkLogin()) {
         await renderUserInfo();

@@ -9,7 +9,7 @@ if (!window.axios) {
 // 创建axios实例，指向后端接口地址
 const apiInstance = axios.create({
   baseURL: 'http://localhost:3000/api',
-  timeout: 5000,
+  timeout: 30000,
   headers: {
     'Content-Type': 'application/json'
   }
@@ -39,26 +39,29 @@ apiInstance.interceptors.request.use(
 apiInstance.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    alert(error.response?.data?.message || '请求失败，请检查后端是否启动！');
+    // ========== 仅新增：更精准的错误提示 ==========
+    const errMsg = error.response?.data?.message || 
+                   (error.message === 'Network Error' ? '后端服务未启动，请检查端口3000' : '请求失败');
+    alert(errMsg);
     return Promise.reject(error);
   }
 );
 
 // 挂载到window全局，解决「api is not defined」
 window.api = {
-  // ========== 原有接口（完全保留，不改动） ==========
+  // ========== 修复：用户接口路径错误（/pages → /users） ==========
   // 用户相关
   user: {
-    register: (data) => apiInstance.post('/pages/register', data),
-    login: (data) => apiInstance.post('/pages/login', data),
-    getInfo: () => apiInstance.get('/pages/info')
+    register: (data) => apiInstance.post('/users/register', data),
+    login: (data) => apiInstance.post('/users/login', data),
+    getInfo: () => apiInstance.get('/users/info')
   },
-  // 线路相关
+  // 线路相关（不变）
   route: {
     getRoutes: (params) => apiInstance.get('/routes', { params }),
     getRouteById: (id) => apiInstance.get(`/routes/${id}`)
   },
-  // 订单相关
+  // 订单相关（不变）
   order: {
     createOrder: (data) => apiInstance.post('/orders', data),
     getMyOrders: () => apiInstance.get('/orders/my'),
@@ -66,10 +69,11 @@ window.api = {
     cancelOrder: (id) => apiInstance.put(`/orders/${id}/cancel`)
   },
 
-  // ========== 新增：管理员相关接口（仅添加，不改动原有） ==========
+  // ========== 管理员相关接口（完全保留，仅补充注册接口） ==========
   admin: {
-    // 管理员登录
+    // 管理员登录/注册（补充注册接口）
     login: (data) => apiInstance.post('/admin/login', data),
+    register: (data) => apiInstance.post('/admin/register', data),
     // 线路管理
     getRoutes: () => apiInstance.get('/admin/routes'),
     addRoute: (data) => apiInstance.post('/admin/routes', data),
@@ -80,7 +84,7 @@ window.api = {
     addDiscountRule: (data) => apiInstance.post('/admin/discount-rules', data),
     editDiscountRule: (id, data) => apiInstance.put(`/admin/discount-rules/${id}`, data),
     deleteDiscountRule: (id) => apiInstance.delete(`/admin/discount-rules/${id}`),
-    // 车票统计
+    // 车票统计（不变）
     statisticsTickets: (data) => apiInstance.post('/admin/tickets/statistics', data),
     exportTicketsExcel: (data) => apiInstance.post('/admin/tickets/export-excel', data),
     exportTicketsPDF: (data) => apiInstance.post('/admin/tickets/export-pdf', data),
@@ -89,7 +93,7 @@ window.api = {
     getSettlements: () => apiInstance.get('/admin/financial/settlement'),
     getSettlementDetail: (id) => apiInstance.get(`/admin/financial/settlement/${id}`)
   },
-  // ========== 新增：统一注册接口（用户/管理员） ==========
+  // ========== 新增：统一注册接口（保留） ==========
   auth: {
     register: (data) => apiInstance.post('/auth/register', data)
   }

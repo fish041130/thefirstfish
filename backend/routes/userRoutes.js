@@ -98,4 +98,94 @@ router.get('/info', auth, async (req, res) => {
   }
 });
 
-module.exports = router; // 核心：导出Router实例
+// ========== 新增：优惠规则匹配接口（用户端调用） ==========
+// 接口说明：根据用户购票条件，匹配后台启用的最优优惠规则
+router.get('/discount-rules/match', async (req, res) => {
+  try {
+    // 接收用户端传递的购票条件（前端传啥查啥，兼容非必传）
+    const {
+      season,        // 季节：春季/夏季/秋季/冬季/不限
+      is_weekend,    // 是否周末：1=是/0=否/不限
+      ticket_type,   // 票类型：one_way/round_trip/不限
+      buy_quantity,  // 购票数量
+      advance_days,  // 提前购票天数
+      is_child,      // 是否儿童：1=是/0=否/不限
+      is_elderly,    // 是否老人：1=是/0=否/不限
+      is_student     // 扩展：是否学生（可选，根据你的规则表字段加）
+    } = req.query;
+
+    // 构建查询条件（仅匹配「启用状态」的规则）
+    let sql = `SELECT * FROM discount_rules WHERE status = 1 `;
+    const params = [];
+
+    // 1. 季节匹配（支持「不限」/null）
+    if (season && season !== '不限') {
+      sql += ' AND (season = ? OR season = "不限" OR season IS NULL)';
+      params.push(season);
+    }
+
+    // 2. 是否周末匹配（支持「不限」/null）
+    if (is_weekend !== undefined && is_weekend !== '不限') {
+      sql += ' AND (is_weekend = ? OR is_weekend = "不限" OR is_weekend IS NULL)';
+      params.push(is_weekend);
+    }
+
+    // 3. 票类型匹配（支持「不限」/null）
+    if (ticket_type && ticket_type !== '不限') {
+      sql += ' AND (ticket_type = ? OR ticket_type = "不限" OR ticket_type IS NULL)';
+      params.push(ticket_type);
+    }
+
+    // 4. 购票数量匹配（需在规则的数量区间内）
+    if (buy_quantity) {
+      sql += ' AND buy_quantity_min <= ? AND buy_quantity_max >= ?';
+      params.push(buy_quantity, buy_quantity);
+    }
+
+    // 5. 提前购票天数匹配（需在规则的天数区间内）
+    if (advance_days) {
+      sql += ' AND advance_days_min <= ? AND advance_days_max >= ?';
+      params.push(advance_days, advance_days);
+    }
+
+    // 6. 是否儿童匹配（支持「不限」/null）
+    if (is_child !== undefined && is_child !== '不限') {
+      sql += ' AND (is_child = ? OR is_child = "不限" OR is_child IS NULL)';
+      params.push(is_child);
+    }
+
+    // 7. 是否老人匹配（支持「不限」/null）
+    if (is_elderly !== undefined && is_elderly !== '不限') {
+      sql += ' AND (is_elderly = ? OR is_elderly = "不限" OR is_elderly IS NULL)';
+      params.push(is_elderly);
+    }
+
+    // 8. 扩展：是否学生匹配（如果规则表有该字段则启用）
+    if (is_student !== undefined && is_student !== '不限') {
+      sql += ' AND (is_student = ? OR is_student = "不限" OR is_student IS NULL)';
+      params.push(is_student);
+    }
+
+    // 核心：按优惠率从高到低排序，取最优规则（折扣率越小优惠越大，比如0.7>0.8）
+    sql += ' ORDER BY discount_rate ASC LIMIT 1';
+
+    // 执行查询
+    const [matchRules] = await db.query(sql, params);
+    const matchRule = matchRules.length > 0 ? matchRules[0] : null;
+
+    // 返回结果（无匹配规则则返回null，前端处理为无优惠）
+    res.json({
+      code: 200,
+      message: '匹配优惠规则成功',
+      data: matchRule
+    });
+  } catch (error) {
+    console.error('匹配优惠规则异常：', error);
+    res.status(500).json({
+      code: 500,
+      message: '服务器内部错误，无法匹配优惠规则'
+    });
+  }
+});
+
+module.exports = router; // 核心：导出Router实例（不动）

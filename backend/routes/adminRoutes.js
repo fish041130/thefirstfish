@@ -502,7 +502,7 @@ router.post('/tickets/statistics', adminAuth, async (req, res) => {
         u.username AS user_name
       FROM orders o
       LEFT JOIN routes r ON o.route_id = r.id
-      LEFT JOIN user u ON o.user_id = u.id
+      LEFT JOIN users u ON o.user_id = u.id  -- 修复：user → users
       WHERE 1=1
     `;
     const params = [];
@@ -526,15 +526,15 @@ router.post('/tickets/statistics', adminAuth, async (req, res) => {
       sql += ' AND o.ticket_type = ?';
       params.push(ticket_type);
     }
-    // 订单状态筛选
-    if (ticket_status) {
-      sql += ' AND o.ticket_status = ?';
-      params.push(ticket_status);
-    }
+    // ========== 核心修改：默认只统计“已支付”订单（排除退票/取消） ==========
+    // 若前端未传ticket_status，默认用'paid'；若传了则用前端指定的状态
+    const targetStatus = ticket_status || 'paid';
+    sql += ' AND o.ticket_status = ?';
+    params.push(targetStatus);
 
     // 执行查询
     const [tickets] = await db.query(sql, params);
-    // 计算汇总数据
+    // 计算汇总数据（此时仅包含已支付订单，无退票）
     const summary = {
       total_tickets: tickets.reduce((sum, item) => sum + item.buy_quantity, 0),
       total_revenue: tickets.reduce((sum, item) => sum + Number(item.total_price), 0).toFixed(2)
@@ -562,27 +562,27 @@ router.post('/tickets/statistics', adminAuth, async (req, res) => {
 router.post('/tickets/export-excel', adminAuth, async (req, res) => {
   try {
     const { start_date, end_date, route_id, ticket_type, ticket_status } = req.body;
-    // 先查询数据（同统计接口）
+    // 先查询数据（修复：给带括号的别名加反引号）
     let sql = `
       SELECT 
-        o.order_no AS 订单号,
-        DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS 购票时间,
-        r.route_name AS 线路名称,
-        CASE o.ticket_type WHEN 'one_way' THEN '单程' ELSE '往返' END AS 票类型,
-        o.buy_quantity AS 购票数量,
-        o.ticket_price AS 单价(元),
-        o.discount_amount AS 优惠金额(元),
-        (o.ticket_price * o.buy_quantity - o.discount_amount) AS 总价(元),
+        o.order_no AS \`订单号\`,
+        DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS \`购票时间\`,
+        r.route_name AS \`线路名称\`,
+        CASE o.ticket_type WHEN 'one_way' THEN '单程' ELSE '往返' END AS \`票类型\`,
+        o.buy_quantity AS \`购票数量\`,
+        o.ticket_price AS \`单价(元)\`,
+        o.discount_amount AS \`优惠金额(元)\`,
+        (o.ticket_price * o.buy_quantity - o.discount_amount) AS \`总价(元)\`,
         CASE o.ticket_status 
           WHEN 'paid' THEN '已支付' 
           WHEN 'refunded' THEN '已退票' 
           WHEN 'cancelled' THEN '已取消' 
           ELSE '未知' 
-        END AS 订单状态,
-        u.username AS 购票用户
+        END AS \`订单状态\`,
+        u.username AS \`购票用户\`
       FROM orders o
       LEFT JOIN routes r ON o.route_id = r.id
-      LEFT JOIN user u ON o.user_id = u.id
+      LEFT JOIN users u ON o.user_id = u.id  -- 修复：user → users
       WHERE 1=1
     `;
     const params = [];
@@ -591,33 +591,29 @@ router.post('/tickets/export-excel', adminAuth, async (req, res) => {
     if (end_date) sql += ' AND o.create_time <= ?', params.push(end_date);
     if (route_id) sql += ' AND o.route_id = ?', params.push(route_id);
     if (ticket_type) sql += ' AND o.ticket_type = ?', params.push(ticket_type);
-    if (ticket_status) sql += ' AND o.ticket_status = ?', params.push(ticket_status);
+    // ========== 核心修改：默认只导出“已支付”订单 ==========
+    const targetStatus = ticket_status || 'paid';
+    sql += ' AND o.ticket_status = ?';
+    params.push(targetStatus);
 
     const [tickets] = await db.query(sql, params);
 
-    // 创建Excel工作簿
+    // 创建Excel工作簿（后续逻辑不变）
     const workbook = XLSX.utils.book_new();
     const worksheet = XLSX.utils.json_to_sheet(tickets);
     XLSX.utils.book_append_sheet(workbook, worksheet, '车票统计');
 
-    // 确保导出目录存在
     const exportDir = path.join(__dirname, '../public/exports');
-    if (!fs.existsSync(exportDir)) {
-      fs.mkdirSync(exportDir, { recursive: true });
-    }
-    // 生成唯一文件名
+    if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
     const fileName = `车票统计_${moment().format('YYYYMMDDHHmmss')}.xlsx`;
     const filePath = path.join(exportDir, fileName);
-
-    // 写入Excel文件
     XLSX.writeFile(workbook, filePath);
 
     res.json({
       code: 200,
       message: '导出Excel成功',
-      data: {
-        downloadUrl: `/exports/${fileName}` // 前端访问路径
-      }
+      // ========== 仅修改此处：downloadUrl改为后端完整地址 ==========
+      data: { downloadUrl: `http://localhost:3000/exports/${fileName}` }
     });
   } catch (error) {
     console.error('导出Excel异常：', error);
@@ -629,31 +625,34 @@ router.post('/tickets/export-excel', adminAuth, async (req, res) => {
   }
 });
 
+
 // 4.3 导出车票统计为PDF（支持打印）
 router.post('/tickets/export-pdf', adminAuth, async (req, res) => {
   try {
     const { start_date, end_date, route_id, ticket_type, ticket_status } = req.body;
-    // 查询数据
+    // 查询数据：将所有中文替换为英文（避免乱码）
     let sql = `
       SELECT 
         o.order_no, 
         DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
         r.route_name,
-        CASE o.ticket_type WHEN 'one_way' THEN '单程' ELSE '往返' END AS ticket_type_cn,
+        -- 票类型：替换为英文
+        CASE o.ticket_type WHEN 'one_way' THEN 'One-way' ELSE 'Round-trip' END AS ticket_type_en,
         o.buy_quantity,
         o.ticket_price,
         o.discount_amount,
         (o.ticket_price * o.buy_quantity - o.discount_amount) AS total_price,
+        -- 订单状态：替换为英文
         CASE o.ticket_status 
-          WHEN 'paid' THEN '已支付' 
-          WHEN 'refunded' THEN '已退票' 
-          WHEN 'cancelled' THEN '已取消' 
-          ELSE '未知' 
-        END AS ticket_status_cn,
+          WHEN 'paid' THEN 'Paid' 
+          WHEN 'refunded' THEN 'Refunded' 
+          WHEN 'cancelled' THEN 'Cancelled' 
+          ELSE 'Unknown' 
+        END AS ticket_status_en,
         u.username AS user_name
       FROM orders o
       LEFT JOIN routes r ON o.route_id = r.id
-      LEFT JOIN user u ON o.user_id = u.id
+      LEFT JOIN users u ON o.user_id = u.id
       WHERE 1=1
     `;
     const params = [];
@@ -662,80 +661,90 @@ router.post('/tickets/export-pdf', adminAuth, async (req, res) => {
     if (end_date) sql += ' AND o.create_time <= ?', params.push(end_date);
     if (route_id) sql += ' AND o.route_id = ?', params.push(route_id);
     if (ticket_type) sql += ' AND o.ticket_type = ?', params.push(ticket_type);
-    if (ticket_status) sql += ' AND o.ticket_status = ?', params.push(ticket_status);
+    const targetStatus = ticket_status || 'paid';
+    sql += ' AND o.ticket_status = ?';
+    params.push(targetStatus);
 
     const [tickets] = await db.query(sql, params);
-    // 汇总数据
     const summary = {
       total_tickets: tickets.reduce((sum, item) => sum + item.buy_quantity, 0),
       total_revenue: tickets.reduce((sum, item) => sum + Number(item.total_price), 0).toFixed(2)
     };
 
-    // 确保导出目录存在
-    const exportDir = path.join(__dirname, '../public/exports');
-    if (!fs.existsSync(exportDir)) {
-      fs.mkdirSync(exportDir, { recursive: true });
-    }
-    // 生成唯一文件名
-    const fileName = `车票统计_${moment().format('YYYYMMDDHHmmss')}.pdf`;
+    // 导出目录处理
+    const exportDir = path.resolve(__dirname, '../public/exports');
+    if (!fs.existsSync(exportDir)) fs.mkdirSync(exportDir, { recursive: true });
+    const fileName = `ticket_statistics_${moment().format('YYYYMMDDHHmmss')}.pdf`;
     const filePath = path.join(exportDir, fileName);
 
-    // 创建PDF文档
+    // PDF配置（默认字体支持英文）
     const doc = new PDFDocument({
       size: 'A4',
-      margins: { top: 30, right: 30, bottom: 30, left: 30 }
+      margins: { top: 15, right: 15, bottom: 15, left: 15 },
+      bufferPages: true,
+      autoFirstPage: false
     });
-    doc.pipe(fs.createWriteStream(filePath));
+    const writeStream = fs.createWriteStream(filePath);
+    doc.pipe(writeStream);
 
-    // PDF标题
-    doc.fontSize(18).text('长途汽车票销售统计报表', { align: 'center' });
-    doc.moveDown();
-    // 统计条件
-    doc.fontSize(10).text(`统计时间范围：${start_date || '不限'} 至 ${end_date || '不限'}`, { align: 'left' });
-    doc.text(`统计线路：${route_id ? '指定线路' : '所有线路'}`, { align: 'left' });
-    doc.text(`统计票类型：${ticket_type ? (ticket_type === 'one_way' ? '单程' : '往返') : '所有类型'}`, { align: 'left' });
-    doc.moveDown();
-    // 汇总信息
-    doc.fontSize(12).text(`总售票数：${summary.total_tickets} 张`, { align: 'left' });
-    doc.text(`总营收：¥ ${summary.total_revenue} 元`, { align: 'left' });
-    doc.moveDown(2);
+    // 新增页面（默认字体）
+    doc.addPage();
 
-    // 表头
-    doc.fontSize(8).text(
-      '订单号 | 购票时间 | 线路名称 | 票类型 | 数量 | 单价 | 优惠 | 总价 | 状态 | 购票用户',
+
+    // ========== 全英文渲染内容 ==========
+    // 标题
+    doc.fontSize(16).text('Bus Ticket Sales Statistics', { align: 'center' });
+    doc.moveDown(0.5);
+
+    // 统计条件（英文标签）
+    doc.fontSize(9).text(
+      `Time Range: ${start_date || 'Unlimited'} to ${end_date || 'Unlimited'} | Route: ${route_id ? 'Specified' : 'All'} | Ticket Type: ${ticket_type ? (ticket_type === 'one_way' ? 'One-way' : 'Round-trip') : 'All'}`,
       { align: 'left' }
     );
-    doc.lineWidth(0.5).moveTo(30, doc.y).lineTo(550, doc.y).stroke();
-    doc.moveDown();
+    doc.moveDown(0.5);
 
-    // 数据行
+    // 汇总信息（英文）
+    doc.fontSize(10).text(`Total Tickets: ${summary.total_tickets} | Total Revenue: ¥ ${summary.total_revenue}`, { align: 'left' });
+    doc.moveDown(1);
+
+    // 表头（英文）
+    doc.fontSize(8).text('Order No | Create Time | Route | Type | Qty | Price | Discount | Total | Status | User', { align: 'left' });
+    doc.lineWidth(0.3).moveTo(doc.x, doc.y).lineTo(doc.page.width - 30, doc.y).stroke();
+    doc.moveDown(0.3);
+
+    // 数据行（已无中文）
+    doc.fontSize(7);
     tickets.forEach((ticket, index) => {
-      doc.fontSize(7).text(
-        `${ticket.order_no} | ${ticket.create_time} | ${ticket.route_name} | ${ticket.ticket_type_cn} | ${ticket.buy_quantity} | ¥${ticket.ticket_price} | ¥${ticket.discount_amount} | ¥${ticket.total_price} | ${ticket.ticket_status_cn} | ${ticket.user_name || '未知'}`,
+      if (index > 0 && index % 20 === 0) {
+        doc.addPage().fontSize(7); // 分页后重置字体
+      }
+      doc.text(
+        `${ticket.order_no} | ${ticket.create_time} | ${ticket.route_name} | ${ticket.ticket_type_en} | ${ticket.buy_quantity} | ¥${ticket.ticket_price} | ¥${ticket.discount_amount} | ¥${ticket.total_price} | ${ticket.ticket_status_en} | ${ticket.user_name || 'Unknown'}`,
         { align: 'left' }
       );
-      doc.moveDown();
+      doc.moveDown(0.2);
     });
 
-    // 结束PDF
-    doc.end();
 
-    // 等待PDF写入完成
-    doc.on('finish', () => {
+    // 流处理
+    writeStream.on('finish', () => {
       res.json({
         code: 200,
         message: '导出PDF成功',
-        data: {
-          downloadUrl: `/exports/${fileName}`
-        }
+        data: { downloadUrl: `http://localhost:3000/exports/${fileName}` }
       });
     });
+    writeStream.on('error', (err) => {
+      console.error('PDF Write Stream Error:', err);
+      res.status(500).json({ code: 500, message: 'Failed to write PDF file' });
+    });
+    doc.end();
   } catch (error) {
-    console.error('导出PDF异常：', error);
+    console.error('Export PDF Error:', error);
     res.status(500).json({ 
       code: 500, 
-      message: '服务器内部错误',
-      error: process.env.NODE_ENV === 'development' ? error.message : '未知错误'
+      message: 'Server Internal Error',
+      error: process.env.NODE_ENV === 'development' ? error.message : 'Unknown Error'
     });
   }
 });
@@ -789,8 +798,9 @@ router.post('/financial/settlement', adminAuth, async (req, res) => {
       WHERE create_time BETWEEN ? AND ? AND ticket_status = 'paid'
     `, [start_date, end_date]);
 
-    const total_tickets_sold = stats[0].total_tickets_sold || 0;
-    const total_revenue = stats[0].total_revenue || 0;
+    // ========== 核心修复：类型转换+兜底 ==========
+    const total_tickets_sold = Number(stats[0].total_tickets_sold) || 0;
+    const total_revenue = Number(stats[0].total_revenue) || 0;
 
     // 插入结算单
     const [result] = await db.query(`
@@ -801,7 +811,7 @@ router.post('/financial/settlement', adminAuth, async (req, res) => {
       settlement_type,
       settlement_period,
       total_tickets_sold,
-      total_revenue.toFixed(2),
+      total_revenue.toFixed(2), // 现在可安全调用toFixed
       adminId
     ]);
 
