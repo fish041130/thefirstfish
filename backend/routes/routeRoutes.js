@@ -1,10 +1,9 @@
 const express = require('express');
-const router = express.Router();
+const router = express.Router(); // 必须创建Router实例
 const routeController = require('../controllers/routeController');
 
-// 查询线路（支持筛选）
-router.get('/', routeController.getRoutes);
-// 根据ID查询线路
-router.get('/:id', routeController.getRouteById);
+// 路由映射：路径 + 控制器函数（函数必须是有效异步函数）
+router.get('/', routeController.getRoutes);       // 查询线路列表
+router.get('/:id', routeController.getRouteById); // 查询单条线路
 
-module.exports = router; // 必须导出router实例
+module.exports = router; // 核心：导出Router实例，不能改！
