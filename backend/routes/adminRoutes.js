@@ -488,7 +488,8 @@ router.post('/tickets/statistics', adminAuth, async (req, res) => {
         o.order_no, 
         DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
         r.route_name,
-        CASE o.ticket_type WHEN 'one_way' THEN '单程' ELSE '往返' END AS ticket_type_cn,
+        -- 修复：取线路表r.ticket_type，而非订单表o.ticket_type，兜底默认单程
+        CASE COALESCE(r.ticket_type, 'one_way') WHEN 'one_way' THEN '单程' ELSE '往返' END AS ticket_type_cn,
         o.buy_quantity,
         o.ticket_price,
         o.discount_amount,
@@ -521,9 +522,9 @@ router.post('/tickets/statistics', adminAuth, async (req, res) => {
       sql += ' AND o.route_id = ?';
       params.push(route_id);
     }
-    // 票类型筛选
+    // 票类型筛选（仍用o.ticket_type，若需匹配线路则改为r.ticket_type）
     if (ticket_type) {
-      sql += ' AND o.ticket_type = ?';
+      sql += ' AND r.ticket_type = ?'; // 同步改为线路表的票类型
       params.push(ticket_type);
     }
     // ========== 核心修改：默认只统计“已支付”订单（排除退票/取消） ==========
@@ -568,7 +569,8 @@ router.post('/tickets/export-excel', adminAuth, async (req, res) => {
         o.order_no AS \`订单号\`,
         DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS \`购票时间\`,
         r.route_name AS \`线路名称\`,
-        CASE o.ticket_type WHEN 'one_way' THEN '单程' ELSE '往返' END AS \`票类型\`,
+        -- 修复：取线路表r.ticket_type，而非订单表o.ticket_type
+        CASE COALESCE(r.ticket_type, 'one_way') WHEN 'one_way' THEN '单程' ELSE '往返' END AS \`票类型\`,
         o.buy_quantity AS \`购票数量\`,
         o.ticket_price AS \`单价(元)\`,
         o.discount_amount AS \`优惠金额(元)\`,
@@ -590,7 +592,7 @@ router.post('/tickets/export-excel', adminAuth, async (req, res) => {
     if (start_date) sql += ' AND o.create_time >= ?', params.push(start_date);
     if (end_date) sql += ' AND o.create_time <= ?', params.push(end_date);
     if (route_id) sql += ' AND o.route_id = ?', params.push(route_id);
-    if (ticket_type) sql += ' AND o.ticket_type = ?', params.push(ticket_type);
+    if (ticket_type) sql += ' AND r.ticket_type = ?', params.push(ticket_type); // 同步改为线路表
     // ========== 核心修改：默认只导出“已支付”订单 ==========
     const targetStatus = ticket_status || 'paid';
     sql += ' AND o.ticket_status = ?';
@@ -636,8 +638,8 @@ router.post('/tickets/export-pdf', adminAuth, async (req, res) => {
         o.order_no, 
         DATE_FORMAT(o.create_time, '%Y-%m-%d %H:%i:%s') AS create_time,
         r.route_name,
-        -- 票类型：替换为英文
-        CASE o.ticket_type WHEN 'one_way' THEN 'One-way' ELSE 'Round-trip' END AS ticket_type_en,
+        -- 修复：取线路表r.ticket_type，而非订单表o.ticket_type
+        CASE COALESCE(r.ticket_type, 'one_way') WHEN 'one_way' THEN 'One-way' ELSE 'Round-trip' END AS ticket_type_en,
         o.buy_quantity,
         o.ticket_price,
         o.discount_amount,
@@ -660,7 +662,7 @@ router.post('/tickets/export-pdf', adminAuth, async (req, res) => {
     if (start_date) sql += ' AND o.create_time >= ?', params.push(start_date);
     if (end_date) sql += ' AND o.create_time <= ?', params.push(end_date);
     if (route_id) sql += ' AND o.route_id = ?', params.push(route_id);
-    if (ticket_type) sql += ' AND o.ticket_type = ?', params.push(ticket_type);
+    if (ticket_type) sql += ' AND r.ticket_type = ?', params.push(ticket_type); // 同步改为线路表
     const targetStatus = ticket_status || 'paid';
     sql += ' AND o.ticket_status = ?';
     params.push(targetStatus);

@@ -1,12 +1,10 @@
-<!--车票统计页-->
+<!--车票统计页（最终修复版）-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <title>车票统计</title>
-  <!-- 1. 优先引入axios（用稳定CDN，确保在api.js之前加载） -->
   <script src="https://cdn.jsdelivr.net/npm/axios@1.6.8/dist/axios.min.js"></script>
-  <!-- 2. 修复style.css的相对路径（从admin目录回退到public） -->
   <link rel="stylesheet" href="../../public/css/style.css">
   <style>
     .container { padding: 20px; }
@@ -69,17 +67,16 @@
     <table id="ticketTable">
       <thead>
         <tr>
-          <!-- ========== 仅修复此处：<<th> 改为 <th> ========== -->
-          <th>订单号</th>
-          <th>购票时间</th>
-          <th>线路名称</th>
-          <th>票类型</th>
-          <th>购票数量</th>
-          <th>单价(元)</th>
-          <th>优惠金额(元)</th>
-          <th>总价(元)</th>
-          <th>订单状态</th>
-          <th>购票用户</th>
+          <<th>订单号</</th>
+          <<th>购票时间</</th>
+          <<th>线路名称</</th>
+          <<th>票类型</</th>
+          <<th>购票数量</</th>
+          <<th>单价(元)</</th>
+          <<th>优惠金额(元)</</th>
+          <<th>总价(元)</</th>
+          <<th>订单状态</</th>
+          <<th>购票用户</</th>
         </tr>
       </thead>
       <tbody>
@@ -88,10 +85,8 @@
     </table>
   </div>
 
-  <!-- 修复核心：修正api.js的引入路径（包含public目录） -->
-   <script src="../../public/js/api.js"></script>
+  <script src="../../public/js/api.js"></script>
   <script>
-    // 查询车票统计（修复：api.admin.statisticsTickets 匹配后端接口命名空间）
     async function searchTickets() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -100,7 +95,6 @@
       const ticketStatus = document.getElementById('ticketStatus').value;
 
       try {
-        // 修复：调用admin命名空间下的统计接口（对应后端/admin/tickets/statistics）
         const result = await api.admin.statisticsTickets({
           start_date: startDate,
           end_date: endDate,
@@ -122,7 +116,8 @@
             <td>${ticket.order_no}</td>
             <td>${ticket.create_time}</td>
             <td>${ticket.route_name}</td>
-            <td>${ticket.ticket_type_cn}</td>
+            <!-- 直接使用后端返回的正确ticket_type_cn，新增线路自动匹配类型 -->
+            <td>${ticket.ticket_type_cn || '未知'}</td>
             <td>${ticket.buy_quantity}</td>
             <td>${ticket.ticket_price}</td>
             <td>${ticket.discount_amount}</td>
@@ -137,7 +132,6 @@
       }
     }
 
-    // 导出Excel（修复：api.admin.exportTicketsExcel）
     async function exportExcel() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -153,7 +147,6 @@
           ticket_type: ticketType,
           ticket_status: ticketStatus
         });
-        // 下载文件
         const a = document.createElement('a');
         a.href = result.data.downloadUrl;
         a.download = '车票统计.xlsx';
@@ -164,7 +157,6 @@
       }
     }
 
-    // 导出PDF（修复：api.admin.exportTicketsPDF）
     async function exportPDF() {
       const startDate = document.getElementById('startDate').value;
       const endDate = document.getElementById('endDate').value;
@@ -180,7 +172,6 @@
           ticket_type: ticketType,
           ticket_status: ticketStatus
         });
-        // 下载文件
         const a = document.createElement('a');
         a.href = result.data.downloadUrl;
         a.download = '车票统计.pdf';

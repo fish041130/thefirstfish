@@ -272,19 +272,19 @@
     // 全局变量存储线路信息（原有逻辑，完全不变）
     let routeData = null;
 
-    // 渲染线路信息（原有逻辑，完全不变）
+    // 渲染线路信息（仅修改票型渲染逻辑）
     const renderRouteInfo = async () => {
       if (!checkLogin()) return;
       try {
         const res = await api.get(`/routes/${routeId}`);
         routeData = res.data;
         
-        // 渲染线路信息
+        // 渲染线路信息（核心修改：票型从ticket_type判断）
         document.getElementById('routeInfo').innerHTML = `
           <h4>${routeData.route_name}</h4>
           <p>出发站：${routeData.start_station} | 终点站：${routeData.end_station}</p>
           <p>发车时间：${routeData.start_time} | 到达时间：${routeData.end_time}</p>
-          <p>剩余座位：${routeData.remaining_seats}座 | 票型：${routeData.is_round_trip ? '往返' : '单程'}</p>
+          <p>剩余座位：${routeData.remaining_seats}座 | 票型：${routeData.ticket_type === 'round_trip' ? '往返' : '单程'}</p>
         `;
         
         // 渲染票价
@@ -332,7 +332,7 @@
       return departDay === 0 || departDay === 6 ? "1" : "0";
     };
 
-    // 计算价格（含优惠）（核心修改：调用后端接口获取优惠规则）
+    // 计算价格（含优惠）（仅修改票型参数逻辑）
     const calculatePrice = async () => {
       if (!routeData) return;
       
@@ -350,7 +350,7 @@
       const originalPrice = unitPrice * buyQuantity;
       document.getElementById('originalPrice').textContent = originalPrice.toFixed(2);
       
-      // ========== 核心修改：调用后端优惠匹配接口 ==========
+      // ========== 核心修改：票型参数从ticket_type获取 ==========
       let discountRate = 1; // 默认无优惠
       try {
         // 组装接口参数
@@ -359,7 +359,7 @@
         const isWeekendFlag = isWeekend(routeData.start_time);
         const isChild = crowdType === 'child' ? "1" : "0";
         const isElderly = crowdType === 'elderly' ? "1" : "0";
-        const ticketTypeApi = routeData.is_round_trip ? "round_trip" : "one_way";
+        const ticketTypeApi = routeData.ticket_type || 'one_way'; // 正确获取票型
 
         // 调用后端优惠匹配接口
         const res = await api.get('/users/discount-rules/match', {

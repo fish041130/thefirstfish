@@ -8,7 +8,32 @@ const auth = require('../middleware/auth');
 // 密钥（建议放.env文件，这里临时写）
 const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_key_123456';
 
-// ========== 新增：用户注册接口 ==========
+// ========== 新增：用户端获取单条线路详情接口 ==========
+router.get('/routes/:id', auth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    // 查询线路表，返回前端需要的所有字段（含ticket_type）
+    const [routes] = await db.query(`
+      SELECT 
+        id, route_name, start_station, end_station, 
+        start_time, end_time, remaining_seats, 
+        price_refundable, price_non_refundable, ticket_type 
+      FROM routes WHERE id = ?
+    `, [id]);
+
+    if (routes.length === 0) {
+      return res.status(404).json({ message: '线路不存在！' });
+    }
+
+    res.json(routes[0]); // 返回完整线路信息（含ticket_type）
+  } catch (error) {
+    console.error('用户端获取线路详情失败：', error);
+    res.status(500).json({ message: '服务器内部错误，无法获取线路信息' });
+  }
+});
+
+// ========== 原有代码开始（完全不变） ==========
+// 新增：用户注册接口
 router.post('/register', async (req, res) => {
   try {
     const { username, password, real_name, phone, email } = req.body;
@@ -188,4 +213,4 @@ router.get('/discount-rules/match', async (req, res) => {
   }
 });
 
-module.exports = router; // 核心：导出Router实例（不动）
+module.exports = router;
