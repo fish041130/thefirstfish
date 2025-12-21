@@ -1,0 +1,350 @@
+<!--优惠规则页-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>优惠规则管理</title>
+  <link rel="stylesheet" href="../../public/css/style.css">
+  <!-- 新增：引入axios CDN（解决axios未定义） -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<style>
+  html, body { height: 100%; margin: 0; padding: 0; } /* 新增：占满iframe高度 */
+  .container { 
+    padding: 30px; 
+    font-size: 16px; 
+    height: 100%; /* 容器占满页面 */
+    overflow-y: auto; /* 内容超出时纵向滚动 */
+  }
+  /* 以下原有样式不变，仅保留 */
+  .operate-bar { margin-bottom: 20px; }
+  .operate-bar button { 
+      padding: 12px 20px; 
+      background: #409eff; 
+      color: #fff; 
+      border: none; 
+      border-radius: 4px; 
+      cursor: pointer; 
+      font-size: 16px;
+  }
+  .rule-dialog { 
+      display: none; 
+      position: fixed; 
+      top: 10%; /* 从顶部留10%间距，避免贴边 */
+      left: 50%; 
+      transform: translateX(-50%); /* 水平居中 */
+      background: #fff; 
+      padding: 20px; 
+      border-radius: 8px; 
+      box-shadow: 0 0 15px rgba(0,0,0,0.2); 
+      width: 500px; /* 缩小弹窗宽度（原700px→500px） */
+      max-height: 80vh; /* 弹窗最大高度不超过视口的80% */
+      overflow-y: auto; /* 弹窗内容超出时，内部纵向滚动 */
+      font-size: 16px;
+      z-index: 1000; /* 确保弹窗在最上层 */
+  }
+
+  /* 确保弹窗内的表单元素自适应弹窗宽度 */
+  .rule-dialog .form-item input, 
+  .rule-dialog .form-item select { 
+      width: 100%; 
+      padding: 10px; 
+      box-sizing: border-box; 
+      font-size: 15px;
+  }
+
+  /* 调整购票数量/提前天数的布局，更紧凑 */
+  .rule-dialog .form-item div {
+      display: flex;
+      gap: 10px;
+  }
+  .rule-dialog .form-item div input {
+      flex: 1;
+  }
+  .close-btn { background: #ccc; border: none; border-radius: 4px; }
+  .submit-btn { background: #409eff; color: #fff; border: none; border-radius: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  th, td { 
+      border: 1px solid #ccc; 
+      padding: 12px 15px; 
+      text-align: center; 
+  }
+  th { background: #f5f5f5; font-weight: bold; }
+  .edit-btn, .del-btn { 
+      padding: 8px 15px; 
+      border-radius: 4px; 
+      cursor: pointer; 
+      font-size: 15px;
+      border: none;
+      margin: 0 5px;
+  }
+  .edit-btn { background: #67c23a; color: #fff; }
+  .del-btn { background: #ff4949; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="operate-bar">
+      <button onclick="openAddRuleDialog()">新增优惠规则</button>
+    </div>
+
+    <table id="ruleTable">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>规则名称</th>
+          <th>季节</th>
+          <th>是否周末</th>
+          <th>票类型</th>
+          <th>优惠率</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 动态渲染优惠规则 -->
+      </tbody>
+    </table>
+
+    <!-- 新增/编辑优惠规则弹窗 -->
+    <div class="rule-dialog" id="ruleDialog">
+      <h3 id="dialogTitle">新增优惠规则</h3>
+      <input type="hidden" id="ruleId">
+      <div class="form-item">
+        <label>规则名称：</label>
+        <input type="text" id="ruleName" placeholder="如：周末儿童票8折">
+      </div>
+      <div class="form-item">
+        <label>季节：</label>
+        <select id="season">
+          <option value="">不限</option>
+          <option value="spring">春季</option>
+          <option value="summer">夏季</option>
+          <option value="autumn">秋季</option>
+          <option value="winter">冬季</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>是否周末：</label>
+        <select id="isWeekend">
+          <option value="">不限</option>
+          <option value="1">是</option>
+          <option value="0">否</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>票类型：</label>
+        <select id="ticketType">
+          <option value="">不限</option>
+          <option value="one_way">单程</option>
+          <option value="round_trip">往返</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>发车时间段：</label>
+        <input type="text" id="timeRange" placeholder="如：08:00-12:00">
+      </div>
+      <div class="form-item">
+        <label>购票数量范围：</label>
+        <div style="display: flex; gap: 10px;">
+          <input type="number" id="minQuantity" placeholder="最小值" min="1" value="1">
+          <span>-</span>
+          <input type="number" id="maxQuantity" placeholder="最大值" min="1" value="99">
+        </div>
+      </div>
+      <div class="form-item">
+        <label>提前购票天数范围：</label>
+        <div style="display: flex; gap: 10px;">
+          <input type="number" id="minAdvanceDays" placeholder="最小值" min="0" value="0">
+          <span>-</span>
+          <input type="number" id="maxAdvanceDays" placeholder="最大值" min="0" value="999">
+        </div>
+      </div>
+      <div class="form-item">
+        <label>是否儿童票：</label>
+        <select id="isChild">
+          <option value="">不限</option>
+          <option value="1">是</option>
+          <option value="0">否</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>是否老年票：</label>
+        <select id="isElderly">
+          <option value="">不限</option>
+          <option value="1">是</option>
+          <option value="0">否</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>优惠率（0-1）：</label>
+        <input type="number" id="discountRate" placeholder="0.8代表8折" min="0" max="1" step="0.01">
+      </div>
+      <div class="form-item">
+        <label>状态：</label>
+        <select id="ruleStatus">
+          <option value="1">启用</option>
+          <option value="0">禁用</option>
+        </select>
+      </div>
+      <div class="btn-group">
+        <button class="close-btn" onclick="closeRuleDialog()">取消</button>
+        <button class="submit-btn" onclick="submitRule()">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 先引入api.js（确保在业务逻辑前加载） -->
+  <script src="../../public/js/api.js"></script>
+  <script>
+    window.onload = async function() {
+      await loadRules();
+    };
+
+    // 加载优惠规则列表（修复：api.getDiscountRules → api.admin.getDiscountRules）
+    async function loadRules() {
+      try {
+        const result = await api.admin.getDiscountRules();
+        const tbody = document.querySelector('#ruleTable tbody');
+        tbody.innerHTML = '';
+        
+        result.data.forEach(rule => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${rule.id}</td>
+            <td>${rule.rule_name}</td>
+            <td>${rule.season || '不限'}</td>
+            <td>${rule.is_weekend === 1 ? '是' : (rule.is_weekend === 0 ? '否' : '不限')}</td>
+            <td>${rule.ticket_type === 'one_way' ? '单程' : (rule.ticket_type === 'round_trip' ? '往返' : '不限')}</td>
+            <td>${rule.discount_rate}</td>
+            <td>${rule.status === 1 ? '启用' : '禁用'}</td>
+            <td>
+              <button class="edit-btn" onclick="openEditRuleDialog(${JSON.stringify(rule)})">编辑</button>
+              <button class="del-btn" onclick="deleteRule(${rule.id})">删除</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        alert(err.message || '加载优惠规则失败');
+      }
+    }
+
+    // 打开新增规则弹窗
+    function openAddRuleDialog() {
+      document.getElementById('dialogTitle').innerText = '新增优惠规则';
+      document.getElementById('ruleId').value = '';
+      // 清空表单
+      document.getElementById('ruleName').value = '';
+      document.getElementById('season').value = '';
+      document.getElementById('isWeekend').value = '';
+      document.getElementById('ticketType').value = '';
+      document.getElementById('timeRange').value = '';
+      document.getElementById('minQuantity').value = 1;
+      document.getElementById('maxQuantity').value = 99;
+      document.getElementById('minAdvanceDays').value = 0;
+      document.getElementById('maxAdvanceDays').value = 999;
+      document.getElementById('isChild').value = '';
+      document.getElementById('isElderly').value = '';
+      document.getElementById('discountRate').value = '';
+      document.getElementById('ruleStatus').value = 1;
+      // 显示弹窗
+      document.getElementById('ruleDialog').style.display = 'block';
+    }
+
+    // 打开编辑规则弹窗
+    function openEditRuleDialog(rule) {
+      document.getElementById('dialogTitle').innerText = '编辑优惠规则';
+      document.getElementById('ruleId').value = rule.id;
+      // 填充表单
+      document.getElementById('ruleName').value = rule.rule_name;
+      document.getElementById('season').value = rule.season || '';
+      document.getElementById('isWeekend').value = rule.is_weekend === null ? '' : rule.is_weekend;
+      document.getElementById('ticketType').value = rule.ticket_type || '';
+      document.getElementById('timeRange').value = rule.start_time_range || '';
+      document.getElementById('minQuantity').value = rule.buy_quantity_min || 1;
+      document.getElementById('maxQuantity').value = rule.buy_quantity_max || 99;
+      document.getElementById('minAdvanceDays').value = rule.advance_days_min || 0;
+      document.getElementById('maxAdvanceDays').value = rule.advance_days_max || 999;
+      document.getElementById('isChild').value = rule.is_child === null ? '' : rule.is_child;
+      document.getElementById('isElderly').value = rule.is_elderly === null ? '' : rule.is_elderly;
+      document.getElementById('discountRate').value = rule.discount_rate;
+      document.getElementById('ruleStatus').value = rule.status;
+      // 显示弹窗
+      document.getElementById('ruleDialog').style.display = 'block';
+    }
+
+    // 关闭规则弹窗
+    function closeRuleDialog() {
+      document.getElementById('ruleDialog').style.display = 'none';
+    }
+
+    // 提交优惠规则（修复接口调用路径）
+    async function submitRule() {
+      const ruleId = document.getElementById('ruleId').value;
+      const ruleName = document.getElementById('ruleName').value;
+      const season = document.getElementById('season').value;
+      const isWeekend = document.getElementById('isWeekend').value === '' ? null : document.getElementById('isWeekend').value;
+      const ticketType = document.getElementById('ticketType').value;
+      const timeRange = document.getElementById('timeRange').value;
+      const minQuantity = document.getElementById('minQuantity').value;
+      const maxQuantity = document.getElementById('maxQuantity').value;
+      const minAdvanceDays = document.getElementById('minAdvanceDays').value;
+      const maxAdvanceDays = document.getElementById('maxAdvanceDays').value;
+      const isChild = document.getElementById('isChild').value === '' ? null : document.getElementById('isChild').value;
+      const isElderly = document.getElementById('isElderly').value === '' ? null : document.getElementById('isElderly').value;
+      const discountRate = document.getElementById('discountRate').value;
+      const status = document.getElementById('ruleStatus').value;
+
+      // 校验
+      if (!ruleName || !discountRate) {
+        alert('规则名称和优惠率为必填项');
+        return;
+      }
+
+      const ruleData = {
+        rule_name: ruleName,
+        season: season || null,
+        is_weekend: isWeekend,
+        ticket_type: ticketType || null,
+        start_time_range: timeRange || null,
+        buy_quantity_min: minQuantity,
+        buy_quantity_max: maxQuantity,
+        advance_days_min: minAdvanceDays,
+        advance_days_max: maxAdvanceDays,
+        is_child: isChild,
+        is_elderly: isElderly,
+        discount_rate: discountRate,
+        status: status
+      };
+
+      try {
+        if (ruleId) {
+          // 编辑（修复：api.editDiscountRule → api.admin.editDiscountRule）
+          await api.admin.editDiscountRule(ruleId, ruleData);
+          alert('编辑优惠规则成功');
+        } else {
+          // 新增（修复：api.addDiscountRule → api.admin.addDiscountRule）
+          await api.admin.addDiscountRule(ruleData);
+          alert('新增优惠规则成功');
+        }
+        closeRuleDialog();
+        await loadRules();
+      } catch (err) {
+        alert(err.message || '操作失败');
+      }
+    }
+
+    // 删除优惠规则（修复：api.deleteDiscountRule → api.admin.deleteDiscountRule）
+    async function deleteRule(ruleId) {
+      if (!confirm('确定删除该优惠规则吗？')) return;
+      try {
+        await api.admin.deleteDiscountRule(ruleId);
+        alert('删除成功');
+        await loadRules();
+      } catch (err) {
+        alert(err.message || '删除失败');
+      }
+    }
+  </script>
+</body>
+</html>

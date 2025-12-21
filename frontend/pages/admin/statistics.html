@@ -1,0 +1,193 @@
+<!--车票统计页-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>车票统计</title>
+  <!-- 修复1：先引入axios CDN（解决api.js依赖axios未定义的问题） -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <!-- 修复2：去掉路径中的public（匹配frontend目录结构，避免404） -->
+  <link rel="stylesheet" href="../../css/style.css">
+  <style>
+    .container { padding: 20px; }
+    .search-bar { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 15px; align-items: center; }
+    .search-bar .form-item { display: flex; flex-direction: column; gap: 5px; }
+    .search-bar button { padding: 8px 16px; background: #409eff; color: #fff; border: none; border-radius: 4px; cursor: pointer; margin-top: 20px; }
+    .export-btn { margin-left: 10px; background: #67c23a !important; }
+    .summary { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+    .summary span { font-size: 18px; font-weight: bold; margin-right: 20px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #ccc; padding: 10px; text-align: center; }
+    th { background: #f5f5f5; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 筛选栏 -->
+    <div class="search-bar">
+      <div class="form-item">
+        <label>开始时间：</label>
+        <input type="datetime-local" id="startDate">
+      </div>
+      <div class="form-item">
+        <label>结束时间：</label>
+        <input type="datetime-local" id="endDate">
+      </div>
+      <div class="form-item">
+        <label>线路ID：</label>
+        <input type="number" id="routeId" placeholder="可选">
+      </div>
+      <div class="form-item">
+        <label>票类型：</label>
+        <select id="ticketType">
+          <option value="">不限</option>
+          <option value="one_way">单程</option>
+          <option value="round_trip">往返</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>订单状态：</label>
+        <select id="ticketStatus">
+          <option value="">不限</option>
+          <option value="paid">已支付</option>
+          <option value="refunded">已退票</option>
+          <option value="cancelled">已取消</option>
+        </select>
+      </div>
+      <button onclick="searchTickets()">查询</button>
+      <button class="export-btn" onclick="exportExcel()">导出Excel</button>
+      <button class="export-btn" onclick="exportPDF()">导出PDF</button>
+    </div>
+
+    <!-- 汇总信息 -->
+    <div class="summary">
+      <span>总售票数：<span id="totalTickets">0</span> 张</span>
+      <span>总营收：¥<span id="totalRevenue">0.00</span></span>
+    </div>
+
+    <!-- 统计表格 -->
+    <table id="ticketTable">
+      <thead>
+        <tr>
+          <th>订单号</th>
+          <th>购票时间</th>
+          <th>线路名称</th>
+          <th>票类型</th>
+          <th>购票数量</th>
+          <th>单价(元)</th>
+          <th>优惠金额(元)</th>
+          <th>总价(元)</th>
+          <th>订单状态</th>
+          <th>购票用户</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 动态渲染统计数据 -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- 修复3：去掉路径中的public（匹配frontend目录结构） -->
+  <script src="../../js/api.js"></script>
+  <script>
+    // 查询车票统计
+    async function searchTickets() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const routeId = document.getElementById('routeId').value || '';
+      const ticketType = document.getElementById('ticketType').value;
+      const ticketStatus = document.getElementById('ticketStatus').value;
+
+      try {
+        const result = await api.statisticsTickets({
+          start_date: startDate,
+          end_date: endDate,
+          route_id: routeId,
+          ticket_type: ticketType,
+          ticket_status: ticketStatus
+        });
+
+        // 更新汇总信息
+        document.getElementById('totalTickets').innerText = result.data.summary.total_tickets;
+        document.getElementById('totalRevenue').innerText = result.data.summary.total_revenue;
+
+        // 更新表格
+        const tbody = document.querySelector('#ticketTable tbody');
+        tbody.innerHTML = '';
+        result.data.list.forEach(ticket => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${ticket.order_no}</td>
+            <td>${ticket.create_time}</td>
+            <td>${ticket.route_name}</td>
+            <td>${ticket.ticket_type_cn}</td>
+            <td>${ticket.buy_quantity}</td>
+            <td>${ticket.ticket_price}</td>
+            <td>${ticket.discount_amount}</td>
+            <td>${ticket.total_price}</td>
+            <td>${ticket.ticket_status_cn}</td>
+            <td>${ticket.user_name || '未知'}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        alert(err.message || '查询失败');
+      }
+    }
+
+    // 导出Excel
+    async function exportExcel() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const routeId = document.getElementById('routeId').value || '';
+      const ticketType = document.getElementById('ticketType').value;
+      const ticketStatus = document.getElementById('ticketStatus').value;
+
+      try {
+        const result = await api.exportTicketsExcel({
+          start_date: startDate,
+          end_date: endDate,
+          route_id: routeId,
+          ticket_type: ticketType,
+          ticket_status: ticketStatus
+        });
+        // 下载文件
+        const a = document.createElement('a');
+        a.href = result.data.downloadUrl;
+        a.download = '车票统计.xlsx';
+        a.click();
+        alert('导出Excel成功');
+      } catch (err) {
+        alert(err.message || '导出失败');
+      }
+    }
+
+    // 导出PDF
+    async function exportPDF() {
+      const startDate = document.getElementById('startDate').value;
+      const endDate = document.getElementById('endDate').value;
+      const routeId = document.getElementById('routeId').value || '';
+      const ticketType = document.getElementById('ticketType').value;
+      const ticketStatus = document.getElementById('ticketStatus').value;
+
+      try {
+        const result = await api.exportTicketsPDF({
+          start_date: startDate,
+          end_date: endDate,
+          route_id: routeId,
+          ticket_type: ticketType,
+          ticket_status: ticketStatus
+        });
+        // 下载文件
+        const a = document.createElement('a');
+        a.href = result.data.downloadUrl;
+        a.download = '车票统计.pdf';
+        a.click();
+        alert('导出PDF成功');
+      } catch (err) {
+        alert(err.message || '导出失败');
+      }
+    }
+  </script>
+</body>
+</html>

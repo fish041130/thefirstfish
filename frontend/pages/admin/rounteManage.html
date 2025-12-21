@@ -1,1 +1,333 @@
 <!--线路管理-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>线路管理</title>
+  <link rel="stylesheet" href="../../public/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<style>
+  html, body {
+    height: 100% !important;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  .container {
+    min-height: 100%;
+    padding: 30px;
+    box-sizing: border-box;
+    font-size: 16px;
+    overflow-y: auto;
+  }
+
+  .operate-bar {
+    margin-bottom: 20px;
+    display: flex;
+    gap: 15px;
+    align-items: center;
+  }
+  .operate-bar button {
+    padding: 12px 20px;
+    background: #409eff;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 16px;
+  }
+
+  /* 恢复你原本的弹窗样式（紧凑布局） */
+  .form-dialog {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: #fff;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 0 15px rgba(0,0,0,0.2);
+    width: 500px; /* 恢复原宽度 */
+    font-size: 14px; /* 恢复原字体大小 */
+    z-index: 1000;
+  }
+  /* 恢复原表单行内布局（标签+输入框在同一行） */
+  .form-dialog .form-item {
+    margin: 10px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .form-dialog label {
+    width: 120px; /* 固定标签宽度，对齐布局 */
+    text-align: right;
+    margin-bottom: 0; /* 取消底部间距 */
+  }
+  .form-dialog input, .form-dialog select {
+    flex: 1; /* 输入框自适应剩余宽度 */
+    padding: 8px; /* 恢复原输入框内边距 */
+    font-size: 14px;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+  }
+  .form-dialog .btn-group {
+    display: flex;
+    gap: 15px;
+    justify-content: flex-end; /* 按钮右对齐 */
+    margin-top: 20px;
+    margin-right: 10px;
+  }
+  .form-dialog button {
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .close-btn { background: #ccc; border: none; border-radius: 4px; }
+  .submit-btn { background: #409eff; color: #fff; border: none; border-radius: 4px; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  th, td {
+    border: 1px solid #ccc;
+    padding: 12px 15px;
+    text-align: center;
+  }
+  th { background: #f5f5f5; font-weight: bold; }
+
+  .edit-btn, .del-btn {
+    padding: 8px 15px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 15px;
+    border: none;
+    margin: 0 5px;
+  }
+  .edit-btn { background: #67c23a; color: #fff; }
+  .del-btn { background: #ff4949; color: #fff; }
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="operate-bar">
+      <button onclick="openAddDialog()">新增线路</button>
+    </div>
+
+    <table id="routeTable">
+      <thead>
+        <tr>
+          <<th>ID</</th>
+          <<th>线路名称</</th>
+          <<th>出发站</</th>
+          <<th>到达站</</th>
+          <<th>发车时间</</th>
+          <<th>到达时间</</th>
+          <<th>票类型</</th>
+          <<th>可退票票价(元)</</th>
+          <<th>不可退票票价(元)</</th>
+          <<th>余票</</th>
+          <<th>操作</</th>
+        </tr>
+      </thead>
+      <tbody>
+      </tbody>
+    </table>
+
+    <!-- 恢复原弹窗布局（紧凑样式） -->
+    <div class="form-dialog" id="routeDialog">
+      <h3 id="dialogTitle" style="text-align: center; margin-bottom: 15px;">新增线路</h3>
+      <input type="hidden" id="routeId">
+      
+      <div class="form-item">
+        <label>线路名称：</label>
+        <input type="text" id="routeName" placeholder="请输入线路名称">
+      </div>
+      <div class="form-item">
+        <label>出发站：</label>
+        <input type="text" id="startStation" placeholder="如：天津站">
+      </div>
+      <div class="form-item">
+        <label>到达站：</label>
+        <input type="text" id="endStation" placeholder="如：陕西西安站">
+      </div>
+      <div class="form-item">
+        <label>发车时间：</label>
+        <input type="datetime-local" id="startTime">
+      </div>
+      <div class="form-item">
+        <label>到达时间：</label>
+        <input type="datetime-local" id="endTime">
+      </div>
+      <div class="form-item">
+        <label>票类型：</label>
+        <select id="ticketType">
+          <option value="one_way">单程</option>
+          <option value="round_trip">往返</option>
+        </select>
+      </div>
+      <!-- 保留新增的“可退票票价”（数据库必填） -->
+      <div class="form-item">
+        <label>可退票票价(元)：</label>
+        <input type="number" id="priceRefundable" placeholder="请输入可退票票价" min="0.01" step="0.01">
+      </div>
+      <!-- 保留新增的“不可退票票价”（数据库必填） -->
+      <div class="form-item">
+        <label>不可退票票价(元)：</label>
+        <input type="number" id="priceNonRefundable" placeholder="请输入不可退票票价" min="0.01" step="0.01">
+      </div>
+      <div class="form-item">
+        <label>余票：</label>
+        <input type="number" id="remainingSeats" placeholder="请输入余票" min="0">
+      </div>
+      
+      <div class="btn-group">
+        <button class="close-btn" onclick="closeDialog()">取消</button>
+        <button class="submit-btn" onclick="submitRoute()">提交</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../../public/js/api.js"></script>
+  <script>
+    window.onload = async function() {
+      await loadRoutes();
+    };
+
+    async function loadRoutes() {
+      try {
+        const result = await api.admin.getRoutes();
+        const tbody = document.querySelector('#routeTable tbody');
+        tbody.innerHTML = '';
+        
+        result.data.forEach(route => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${route.id}</td>
+            <td>${route.route_name}</td>
+            <td>${route.start_station || '-'}</td>
+            <td>${route.end_station || '-'}</td>
+            <td>${route.start_time}</td>
+            <td>${route.end_time || '-'}</td>
+            <td>${route.ticket_type === 'one_way' ? '单程' : '往返'}</td>
+            <td>${route.price_refundable}</td>
+            <td>${route.price_non_refundable}</td>
+            <td>${route.remaining_seats}</td>
+            <td>
+              <button class="edit-btn" onclick="openEditDialog(${JSON.stringify(route)})">编辑</button>
+              <button class="del-btn" onclick="deleteRoute(${route.id})">删除</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        alert(err.message || '加载线路失败');
+      }
+    }
+
+    function openAddDialog() {
+      document.getElementById('dialogTitle').innerText = '新增线路';
+      document.getElementById('routeId').value = '';
+      document.getElementById('routeName').value = '';
+      document.getElementById('startStation').value = '';
+      document.getElementById('endStation').value = '';
+      document.getElementById('startTime').value = '';
+      document.getElementById('endTime').value = '';
+      document.getElementById('ticketType').value = 'one_way';
+      document.getElementById('priceRefundable').value = '';
+      document.getElementById('priceNonRefundable').value = '';
+      document.getElementById('remainingSeats').value = '';
+      document.getElementById('routeDialog').style.display = 'block';
+    }
+
+    function openEditDialog(route) {
+      document.getElementById('dialogTitle').innerText = '编辑线路';
+      document.getElementById('routeId').value = route.id;
+      document.getElementById('routeName').value = route.route_name;
+      document.getElementById('startStation').value = route.start_station || '';
+      document.getElementById('endStation').value = route.end_station || '';
+      document.getElementById('startTime').value = route.start_time ? route.start_time.replace(' ', 'T') : '';
+      document.getElementById('endTime').value = route.end_time ? route.end_time.replace(' ', 'T') : '';
+      document.getElementById('ticketType').value = route.ticket_type;
+      document.getElementById('priceRefundable').value = route.price_refundable;
+      document.getElementById('priceNonRefundable').value = route.price_non_refundable;
+      document.getElementById('remainingSeats').value = route.remaining_seats;
+      document.getElementById('routeDialog').style.display = 'block';
+    }
+
+    function closeDialog() {
+      document.getElementById('routeDialog').style.display = 'none';
+    }
+
+    async function submitRoute() {
+      const routeId = document.getElementById('routeId').value;
+      const routeName = document.getElementById('routeName').value;
+      const startStation = document.getElementById('startStation').value;
+      const endStation = document.getElementById('endStation').value;
+      const startTime = document.getElementById('startTime').value;
+      const endTime = document.getElementById('endTime').value;
+      const ticketType = document.getElementById('ticketType').value;
+      const priceRefundable = document.getElementById('priceRefundable').value;
+      const priceNonRefundable = document.getElementById('priceNonRefundable').value;
+      const remainingSeats = document.getElementById('remainingSeats').value;
+
+      if (!routeName || !startStation || !endStation || !startTime || !priceRefundable || !priceNonRefundable || !remainingSeats) {
+        alert('线路名称、出发站、到达站、发车时间、可退票票价、不可退票票价、余票为必填项');
+        return;
+      }
+
+      try {
+        if (routeId) {
+          await api.admin.editRoute(routeId, {
+            route_name: routeName,
+            start_station: startStation,
+            end_station: endStation,
+            start_time: startTime,
+            end_time: endTime,
+            ticket_type: ticketType,
+            price_refundable: priceRefundable,
+            price_non_refundable: priceNonRefundable,
+            remaining_seats: remainingSeats
+          });
+          alert('编辑线路成功');
+        } else {
+          await api.admin.addRoute({
+            route_name: routeName,
+            start_station: startStation,
+            end_station: endStation,
+            start_time: startTime,
+            end_time: endTime,
+            ticket_type: ticketType,
+            price_refundable: priceRefundable,
+            price_non_refundable: priceNonRefundable,
+            remaining_seats: remainingSeats
+          });
+          alert('新增线路成功');
+        }
+        closeDialog();
+        await loadRoutes();
+      } catch (err) {
+        alert(err.message || '操作失败');
+      }
+    }
+
+    async function deleteRoute(routeId) {
+      if (!confirm('确定要删除该线路吗？删除后无法恢复！')) {
+        return;
+      }
+
+      try {
+        await api.admin.deleteRoute(routeId);
+        alert('删除线路成功');
+        await loadRoutes();
+      } catch (err) {
+        alert(err.message || '删除失败');
+      }
+    }
+  </script>
+</body>
+</html>

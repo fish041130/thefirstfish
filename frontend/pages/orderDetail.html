@@ -101,19 +101,22 @@
 
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
-    // 1. 登录验证
-    const token = localStorage.getItem('token');
+    // 1. 登录验证（升级：角色+Token双重校验）
+    const token = localStorage.getItem('userToken') || localStorage.getItem('token');
+    const role = localStorage.getItem('role');
     const user = localStorage.getItem('user');
+    
+    // 升级：仅允许普通用户访问
     const checkLogin = () => {
-      if (!token || !user) {
-        alert('请先登录！');
+      if (!token || !user || role !== 'user') {
+        alert('未登录或无普通用户访问权限，请先登录！');
         window.location.href = './login.html';
         return false;
       }
       return true;
     };
 
-    // 2. 创建带Token的请求实例
+    // 2. 创建带Token的请求实例（升级：优先userToken）
     const api = axios.create({
       baseURL: 'http://localhost:3000/api',
       headers: {
@@ -122,7 +125,7 @@
       }
     });
 
-    // 3. 渲染用户信息
+    // 3. 渲染用户信息（原有逻辑，完全不变）
     const renderUserInfo = async () => {
       if (!checkLogin()) return;
       try {
@@ -130,20 +133,23 @@
         document.getElementById('userInfo').textContent = `欢迎，${res.data.user.real_name}`;
       } catch (error) {
         alert('登录状态失效，请重新登录！');
-        localStorage.clear();
+        localStorage.clear(); // 清空所有存储
         window.location.href = './login.html';
       }
     };
 
-    // 4. 退出登录
+    // 4. 退出登录（升级：清空角色和userToken）
     document.getElementById('logoutBtn').addEventListener('click', () => {
       if (confirm('确定退出登录？')) {
-        localStorage.clear();
+        localStorage.removeItem('token');
+        localStorage.removeItem('userToken'); // 新增
+        localStorage.removeItem('role');      // 新增
+        localStorage.removeItem('user');
         window.location.href = './login.html';
       }
     });
 
-    // 5. 获取URL中的订单号
+    // 5. 获取URL中的订单号（原有逻辑，完全不变）
     const getOrderNo = () => {
       const params = new URLSearchParams(window.location.search);
       return params.get('orderNo');
@@ -154,7 +160,7 @@
       window.location.href = './myOrders.html';
     }
 
-    // 6. 获取并渲染订单详情
+    // 6. 获取并渲染订单详情（原有逻辑，完全不变）
     const getOrderDetail = async () => {
       if (!checkLogin()) return;
       try {
@@ -198,7 +204,7 @@
       }
     };
 
-    // 7. 申请退票
+    // 7. 申请退票（原有逻辑，完全不变）
     const refundOrder = async (orderId) => {
       if (!confirm('确定申请退票吗？退票后余票将自动恢复~')) return;
       try {
@@ -211,7 +217,7 @@
       }
     };
 
-    // 8. 初始化页面
+    // 8. 初始化页面（原有逻辑，完全不变）
     window.onload = async () => {
       if (checkLogin()) {
         await renderUserInfo();

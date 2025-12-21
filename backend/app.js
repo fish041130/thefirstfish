@@ -1,40 +1,38 @@
-//入口文件
+// 入口文件（仅修改静态资源配置行）
 const express = require('express');
 const cors = require('cors');
-const mysql = require('mysql2/promise'); // 支持async/await的mysql2
+const mysql = require('mysql2/promise'); 
 require('dotenv').config();
 
-// 1. 创建数据库连接池（核心：密码改为871125）
+// 数据库连接池（原有代码不变）
 const db = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
   user: process.env.DB_USER || 'root',
-  password: '871125', // 你的MySQL密码
-  database: process.env.DB_NAME || 'bus_ticket_db', // 确保数据库名正确
+  password: '871125',
+  database: process.env.DB_NAME || 'bus_ticket_db',
   port: 3306,
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0
 });
 
-// 测试数据库连接
+// 测试数据库连接（原有代码不变）
 db.getConnection()
   .then(conn => {
     console.log('数据库连接成功！');
-    conn.release(); // 释放连接
+    conn.release();
   })
   .catch(err => {
     console.error('数据库连接失败：', err);
-    process.exit(1); // 连接失败则退出服务
+    process.exit(1);
   });
 
-// 2. 导出db供控制器使用（关键：解决db undefined问题）
 module.exports = { db };
 
-// 3. 初始化Express应用
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// 跨域配置（允许所有前端端口访问）
+// 跨域配置（原有代码不变）
 app.use(cors({
   origin: '*',
   credentials: true,
@@ -42,24 +40,26 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// 解析JSON请求体（必须有，否则收不到前端参数）
 app.use(express.json());
 
-// 4. 导入并挂载路由（需在db导出后）
+// ========== 修正：静态资源目录指向你的实际前端文件夹「frontend」 ==========
+app.use(express.static('frontend'));
+
+// 路由挂载（原有代码不变）
 const userRoutes = require('./routes/userRoutes');
 const routeRoutes = require('./routes/routeRoutes');
 const orderRoutes = require('./routes/orderRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 app.use('/api/users', userRoutes);
 app.use('/api/routes', routeRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/admin', adminRoutes);
 
-// 测试接口
 app.get('/', (req, res) => {
   res.send('长途汽车订票系统后端服务正常运行（端口：3000）');
 });
 
-// 启动服务
 app.listen(PORT, () => {
   console.log(`后端服务运行在：http://localhost:${PORT}`);
 });

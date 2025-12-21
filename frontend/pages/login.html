@@ -40,6 +40,17 @@
       border-radius: 4px;
       font-size: 14px;
     }
+    /* 新增：角色选择样式 */
+    .role-select {
+      margin-bottom: 15px;
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+    }
+    .role-select label {
+      cursor: pointer;
+      color: #666;
+    }
     .login-btn {
       width: 100%;
       padding: 10px;
@@ -66,7 +77,7 @@
 </head>
 <body>
   <div class="login-container">
-    <h2>用户登录</h2>
+    <h2>系统登录</h2>
     <div class="form-item">
       <label for="username">用户名</label>
       <input type="text" id="username" placeholder="请输入注册的用户名">
@@ -74,6 +85,15 @@
     <div class="form-item">
       <label for="password">密码</label>
       <input type="password" id="password" placeholder="请输入密码">
+    </div>
+    <!-- 新增：角色选择 -->
+    <div class="role-select">
+      <label>
+        <input type="radio" name="role" value="user" checked> 普通用户
+      </label>
+      <label>
+        <input type="radio" name="role" value="admin"> 管理员
+      </label>
     </div>
     <button class="login-btn" onclick="handleLogin()">登录</button>
     <div class="tip">
@@ -84,10 +104,12 @@
   <!-- 引入CDN的axios，避免本地依赖问题 -->
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
-    // 登录核心逻辑
+    // 登录核心逻辑（新增角色区分）
     async function handleLogin() {
       const username = document.getElementById('username').value.trim();
       const password = document.getElementById('password').value.trim();
+      // 新增：获取选中的角色
+      const role = document.querySelector('input[name="role"]:checked').value;
 
       // 简单校验
       if (!username || !password) {
@@ -96,26 +118,48 @@
       }
 
       try {
-        // 发送登录请求到后端（端口3000，和后端一致）
-        const response = await axios.post('http://localhost:3000/api/users/login', {
-          username: username,
-          password: password
-        });
+        let response, resData, token;
+        // 区分角色调用不同接口
+        if (role === 'user') {
+          // 原有用户登录接口（返回结构：{token, user:{...}}）
+          response = await axios.post('http://localhost:3000/api/users/login', {
+            username: username,
+            password: password
+          });
+          resData = response.data;
+          token = resData.token; // 普通用户token直接在根层级
+          // 保存用户Token和角色（兼容原有token，新增role标识）
+          localStorage.setItem('token', token); // 保留原有token，兼容旧页面
+          localStorage.setItem('userToken', token); // 新增角色专属Token
+          localStorage.setItem('role', 'user'); // 存储角色类型
+          localStorage.setItem('user', JSON.stringify(resData.user));
+        } else {
+          // 管理员登录接口（返回结构：{code:200, data:{token,...}}）
+          response = await axios.post('http://localhost:3000/api/admin/login', {
+            username: username,
+            password: password
+          });
+          resData = response.data;
+          token = resData.data?.token; // 管理员token在data层级（核心修复）
+          // 保存管理员Token和角色
+          localStorage.setItem('adminToken', token);
+          localStorage.setItem('role', 'admin');
+        }
 
-        // 校验后端返回的Token
-        const resData = response.data;
-        if (!resData.token) {
+        // 校验Token
+        if (!token) {
           alert('登录失败：后端未返回有效Token！');
           return;
         }
 
-        // 保存Token和用户信息到本地存储（核心！）
-        localStorage.setItem('token', resData.token);
-        localStorage.setItem('user', JSON.stringify(resData.user));
-
-        // 登录成功跳转
-        alert('登录成功！即将进入车次查询页');
-        window.location.href = './index.html';
+        // 登录成功跳转（区分角色）
+        if (role === 'user') {
+          alert('登录成功！即将进入车次查询页');
+          window.location.href = './index.html'; // 用户首页
+        } else {
+          alert('管理员登录成功！即将进入管理后台');
+          window.location.href = './admin/index.html'; // 管理员首页
+        }
       } catch (error) {
         // 错误提示
         const errMsg = error.response?.data?.message || '登录失败：网络错误/后端未启动';

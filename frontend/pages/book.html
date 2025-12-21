@@ -204,8 +204,12 @@
 
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
-    let token = localStorage.getItem('token');
+    // 升级：优先取userToken，新增角色校验
+    let token = localStorage.getItem('userToken') || localStorage.getItem('token');
+    const role = localStorage.getItem('role');
     const userInfo = localStorage.getItem('user');
+    
+    // 升级：axios实例优先使用userToken
     const api = axios.create({
       baseURL: 'http://localhost:3000/api',
       headers: {
@@ -214,17 +218,18 @@
       }
     });
 
-    // 登录验证
+    // 登录验证（升级：新增角色校验）
     const checkLogin = () => {
-      if (!token) {
-        alert('请先登录！');
+      // 仅允许普通用户访问
+      if (!token || role !== 'user') {
+        alert('未登录或无普通用户访问权限，请先登录！');
         window.location.href = './login.html';
         return false;
       }
       return true;
     };
 
-    // 渲染用户信息
+    // 渲染用户信息（原有逻辑，完全不变）
     const renderUserInfo = async () => {
       if (!checkLogin()) return;
       try {
@@ -233,7 +238,7 @@
       } catch (error) {
         if (error.response && error.response.status === 401) {
           alert('登录过期，请重新登录！');
-          localStorage.clear();
+          localStorage.clear(); // 清空所有存储
           window.location.href = './login.html';
         } else {
           const user = JSON.parse(userInfo);
@@ -242,15 +247,18 @@
       }
     };
 
-    // 退出登录
+    // 退出登录（升级：清空角色和userToken）
     document.getElementById('logoutBtn').addEventListener('click', () => {
       if (confirm('确定退出？')) {
-        localStorage.clear();
+        localStorage.removeItem('token');
+        localStorage.removeItem('userToken'); // 新增
+        localStorage.removeItem('role');      // 新增
+        localStorage.removeItem('user');
         window.location.href = './login.html';
       }
     });
 
-    // 获取线路ID
+    // 获取线路ID（原有逻辑，完全不变）
     const getRouteId = () => {
       const params = new URLSearchParams(window.location.search);
       return params.get('routeId');
@@ -261,10 +269,10 @@
       window.location.href = './index.html';
     }
 
-    // 全局变量存储线路信息
+    // 全局变量存储线路信息（原有逻辑，完全不变）
     let routeData = null;
 
-    // 渲染线路信息
+    // 渲染线路信息（原有逻辑，完全不变）
     const renderRouteInfo = async () => {
       if (!checkLogin()) return;
       try {
@@ -299,7 +307,7 @@
       }
     };
 
-    // 计算提前购票天数
+    // 计算提前购票天数（原有逻辑，完全不变）
     const calculateAdvanceDays = (departureTime) => {
       const departDate = new Date(departureTime);
       const nowDate = new Date();
@@ -308,7 +316,7 @@
       return days < 0 ? 0 : days;
     };
 
-    // 计算价格（含优惠）
+    // 计算价格（含优惠）（原有逻辑，完全不变）
     const calculatePrice = () => {
       if (!routeData) return;
       
@@ -348,7 +356,7 @@
       document.getElementById('finalPrice').textContent = finalPrice.toFixed(2);
     };
 
-    // 切换取票方式
+    // 切换取票方式（原有逻辑，完全不变）
     const bindTicketFormChange = () => {
       const radioList = document.querySelectorAll('input[name="ticketForm"]');
       radioList.forEach(radio => {
@@ -360,7 +368,7 @@
       });
     };
 
-    // 提交订单
+    // 提交订单（原有逻辑，完全不变）
     const submitOrder = async (e) => {
       e.preventDefault();
       if (!checkLogin()) return;
@@ -414,7 +422,7 @@
       }
     };
 
-    // 初始化
+    // 初始化（原有逻辑，完全不变）
     window.onload = async () => {
       if (checkLogin()) {
         await renderUserInfo();

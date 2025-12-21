@@ -1,1 +1,176 @@
-<!--管理员控制台-->
+<!-- 管理员后台入口页 -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>管理员后台</title>
+  <!-- 先引入axios CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+  <!-- 修正CSS路径（匹配你的frontend目录） -->
+  <link rel="stylesheet" href="../../css/style.css">
+ <style>
+  /* 1. 根元素强制占满整个浏览器窗口 */
+  html, body {
+    height: 100vh !important;
+    margin: 0;
+    padding: 0;
+    overflow: hidden; /* 禁止页面整体滚动 */
+  }
+
+  /* 2. 侧边栏+主内容的布局容器，强制占满视口 */
+  .layout {
+    display: flex;
+    height: 100vh;
+  }
+
+  /* 3. 侧边栏样式（不变） */
+  .sidebar {
+    width: 200px;
+    background: #2e3b4e;
+    color: #fff;
+    padding: 20px;
+  }
+  .sidebar h2 { text-align: center; margin-bottom: 30px; }
+  .sidebar a {
+    display: block;
+    color: #fff;
+    text-decoration: none;
+    padding: 10px 15px;
+    margin: 10px 0;
+    border-radius: 4px;
+  }
+  .sidebar a.active, .sidebar a:hover { background: #409eff; }
+
+  /* 4. 主内容区：强制纵向布局+占满剩余高度 */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 20px;
+    box-sizing: border-box; /* 让padding不影响高度计算 */
+    background: #f5f5f5;
+  }
+
+  /* 5. 头部（不变） */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding: 10px;
+    background: #fff;
+    border-radius: 4px;
+  }
+  .header button {
+    padding: 8px 16px;
+    background: #ff4949;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  /* 6. 内容容器：强制占满主内容区剩余高度 */
+  .content {
+    flex: 1;
+    background: #fff;
+    border-radius: 4px;
+    overflow: hidden; /* 禁止容器自身滚动，让iframe内部滚动 */
+  }
+
+  /* 7. iframe：强制占满内容容器，无边界 */
+  .content iframe {
+    width: 100% !important;
+    height: 100% !important;
+    border: none;
+    margin: 0;
+    padding: 0;
+  }
+</style>
+</head>
+<body>
+  <div class="layout">
+    <!-- 侧边栏 -->
+    <div class="sidebar">
+      <h2>管理员后台</h2>
+      <a href="#routeManage" onclick="showTab('routeManage')">线路管理</a>
+      <a href="#discountRules" onclick="showTab('discountRules')">优惠规则管理</a>
+      <a href="#statistics" onclick="showTab('statistics')">车票统计</a>
+      <a href="#settlement" onclick="showTab('settlement')">财务结算</a>
+    </div>
+
+    <!-- 主内容区 -->
+    <div class="main">
+      <div class="header">
+        <h3 id="pageTitle">欢迎使用管理员后台</h3>
+        <button onclick="logout()">退出登录</button>
+      </div>
+      <div class="content" id="content">
+        <div style="text-align: center; padding: 50px 0; color: #666;">
+          <h2>请选择左侧功能菜单</h2>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 修正JS路径（匹配frontend目录） -->
+  <script src="../../js/api.js"></script>
+  <script>
+    // ========== 补充缺失的checkAdminAuth函数（核心！解决未定义报错） ==========
+    function checkAdminAuth() {
+      // 校验管理员登录状态：检查localStorage里的adminToken和role
+      const adminToken = localStorage.getItem('adminToken');
+      const role = localStorage.getItem('role');
+      if (!adminToken || role !== 'admin') {
+        alert('请先以管理员身份登录！');
+        // 跳转到登录页（匹配你的实际路径）
+        window.location.href = '/pages/login.html';
+      }
+    }
+
+    // 先执行登录校验
+    checkAdminAuth();
+
+    // 切换功能标签页（修正路径+匹配你的实际文件名）
+    function showTab(tabName) {
+      const content = document.getElementById('content');
+      const pageTitle = document.getElementById('pageTitle');
+      
+      switch(tabName) {
+        // 线路管理：匹配你的实际文件名rounteManage.html + 路径
+        case 'routeManage':
+          pageTitle.innerText = '线路管理';
+          content.innerHTML = '<iframe src="/pages/admin/rounteManage.html" width="100%" height="100%" frameborder="0"></iframe>';
+          break;
+        // 优惠规则：匹配实际路径
+        case 'discountRules':
+          pageTitle.innerText = '优惠规则管理';
+          content.innerHTML = '<iframe src="/pages/admin/discount-rules.html" width="100%" height="100%" frameborder="0"></iframe>';
+          break;
+        // 车票统计：匹配实际路径
+        case 'statistics':
+          pageTitle.innerText = '车票统计';
+          content.innerHTML = '<iframe src="/pages/admin/statistics.html" width="100%" height="100%" frameborder="0"></iframe>';
+          break;
+        // 财务结算：匹配实际路径
+        case 'settlement':
+          pageTitle.innerText = '财务结算';
+          content.innerHTML = '<iframe src="/pages/admin/settlement.html" width="100%" height="100%" frameborder="0"></iframe>';
+          break;
+        default:
+          pageTitle.innerText = '欢迎使用管理员后台';
+          content.innerHTML = '<div style="text-align: center; padding: 50px 0; color: #666;"><h2>请选择左侧功能菜单</h2></div>';
+      }
+    }
+
+    // 退出登录
+    function logout() {
+      localStorage.removeItem('adminToken');
+      localStorage.removeItem('role');
+      alert('退出成功');
+      window.location.href = '/pages/login.html';
+    }
+  </script>
+</body>
+</html>

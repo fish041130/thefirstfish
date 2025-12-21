@@ -1,16 +1,87 @@
 <!-- 注册页-->
- <!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>注册 - 长途汽车订票系统</title>
+  <style>
+    /* 保留原有style.css的样式，若已引入可忽略，这里补充基础样式避免丢失 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: "Microsoft YaHei", sans-serif;
+    }
+    .container {
+      width: 400px;
+      margin: 100px auto;
+    }
+    .register-box {
+      padding: 30px;
+      border: 1px solid #e0e0e0;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    .register-box h2 {
+      text-align: center;
+      margin-bottom: 20px;
+      color: #333;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    .form-group label {
+      display: block;
+      margin-bottom: 5px;
+      color: #666;
+    }
+    .form-group input {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    /* 新增：角色选择样式 */
+    .role-select {
+      margin-bottom: 15px;
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+    }
+    .role-select label {
+      cursor: pointer;
+      color: #666;
+    }
+    .btn {
+      width: 100%;
+      padding: 10px;
+      background-color: #2196F3;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    .btn:hover {
+      background-color: #1976D2;
+    }
+    .btn-link {
+      display: block;
+      text-align: center;
+      color: #2196F3;
+      text-decoration: none;
+    }
+  </style>
+  <!-- 保留原有样式引入，若路径正确可保留 -->
   <link rel="stylesheet" href="../public/css/style.css">
 </head>
 <body>
   <div class="container">
     <div class="register-box">
-      <h2>用户注册</h2>
+      <h2>系统注册</h2>
       <form id="registerForm">
         <div class="form-group">
           <label for="username">用户名</label>
@@ -32,6 +103,15 @@
           <label for="email">邮箱（选填）</label>
           <input type="email" id="email" name="email" placeholder="请输入邮箱">
         </div>
+        <!-- 新增：角色选择 -->
+        <div class="role-select">
+          <label>
+            <input type="radio" name="role" value="user" checked> 普通用户
+          </label>
+          <label>
+            <input type="radio" name="role" value="admin"> 管理员
+          </label>
+        </div>
         <div class="form-group">
           <button type="submit" class="btn">注册</button>
           <a href="./login.html" class="btn-link">已有账号？去登录</a>
@@ -40,7 +120,8 @@
     </div>
   </div>
 
-  <script src="../node_modules/axios/dist/axios.min.js"></script>
+  <!-- 修正：改用CDN引入axios（避免本地node_modules路径错误） -->
+  <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
     const api = axios.create({
       baseURL: 'http://localhost:3000/api',
@@ -53,6 +134,9 @@
     document.getElementById('registerForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       
+      // 获取选中的角色
+      const role = document.querySelector('input[name="role"]:checked').value;
+
       const formData = {
         username: document.getElementById('username').value,
         password: document.getElementById('password').value,
@@ -62,12 +146,17 @@
       };
       
       try {
-        await api.post('/users/register', formData);
-        alert('注册成功！即将跳转到登录页');
+        // 根据角色调用对应注册接口（仅修改这部分逻辑，其余不变）
+        let apiUrl = role === 'user' ? '/users/register' : '/admin/register';
+        let roleName = role === 'user' ? '普通用户' : '管理员';
+        await api.post(apiUrl, formData);
+        alert(`${roleName}注册成功！即将跳转到登录页`);
         window.location.href = './login.html';
       } catch (error) {
         console.error('注册失败：', error);
-        alert('注册失败！用户名已存在或信息填写错误');
+        // 显示后端返回的真实错误信息（不再写死）
+        const errMsg = error.response?.data?.message || '注册失败！请检查信息或后端服务状态';
+        alert(errMsg);
       }
     });
   </script>

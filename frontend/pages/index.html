@@ -1,5 +1,4 @@
 <!--首页（车次查询）-->
-<!--首页（车次查询）-->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -167,21 +166,24 @@
 
   <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
   <script>
-    // 初始化：检查登录状态
+    // 初始化：检查登录状态 + 角色校验（升级）
     (async function init() {
-      // 1. 检查本地存储是否有Token
-      const token = localStorage.getItem('token');
-      if (!token) {
-        alert('未登录，请先登录！');
+      // 1. 升级：角色+Token双重校验（兼容原有Token逻辑）
+      const role = localStorage.getItem('role');
+      const userToken = localStorage.getItem('userToken') || localStorage.getItem('token');
+      
+      // 仅允许普通用户访问
+      if (!userToken || role !== 'user') {
+        alert('未登录或无普通用户访问权限，请先登录！');
         window.location.href = './login.html';
         return;
       }
 
-      // 2. 创建axios实例，自动携带Token
+      // 2. 创建axios实例，自动携带Token（优先userToken）
       window.api = axios.create({
         baseURL: 'http://localhost:3000/api',
         headers: {
-          'Authorization': `Bearer ${token}`, // 核心：携带Token到请求头
+          'Authorization': `Bearer ${userToken}`, // 核心：优先用userToken
           'Content-Type': 'application/json'
         }
       });
@@ -193,15 +195,17 @@
         // 加载默认线路列表
         loadRoutes();
       } catch (error) {
-        // Token失效 → 清除本地存储并跳转登录
+        // Token失效 → 清除所有存储并跳转登录
         alert('登录状态失效，请重新登录！');
         localStorage.removeItem('token');
+        localStorage.removeItem('userToken'); // 新增：清空userToken
+        localStorage.removeItem('role');      // 新增：清空角色
         localStorage.removeItem('user');
         window.location.href = './login.html';
       }
     })();
 
-    // 加载线路列表
+    // 加载线路列表（原有逻辑，完全不变）
     async function loadRoutes(params = {}) {
       try {
         const res = await api.get('/routes', { params });
@@ -242,7 +246,7 @@
       }
     }
 
-    // 搜索车次
+    // 搜索车次（原有逻辑，完全不变）
     function handleSearch(event) {
       event.preventDefault(); // 阻止表单默认提交
       const startStation = document.getElementById('startStation').value.trim();
@@ -250,15 +254,17 @@
       loadRoutes({ startStation, endStation });
     }
 
-    // 跳转到订票页
+    // 跳转到订票页（原有逻辑，完全不变）
     function goBook(routeId) {
       window.location.href = `./book.html?routeId=${routeId}`;
     }
 
-    // 退出登录
+    // 退出登录（升级：清空角色和userToken）
     function handleLogout() {
       if (confirm('确定要退出登录吗？')) {
         localStorage.removeItem('token');
+        localStorage.removeItem('userToken'); // 新增：清空userToken
+        localStorage.removeItem('role');      // 新增：清空角色
         localStorage.removeItem('user');
         window.location.href = './login.html';
       }

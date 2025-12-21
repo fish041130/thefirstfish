@@ -1,0 +1,147 @@
+<!--财务结算页-->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>财务结算</title>
+  <link rel="stylesheet" href="../../public/css/style.css">
+  <style>
+    .container { padding: 20px; }
+    .create-bar { background: #fff; padding: 20px; border-radius: 8px; margin-bottom: 20px; }
+    .create-bar .form-item { margin: 10px 0; display: flex; gap: 10px; align-items: center; }
+    .create-bar button { padding: 8px 16px; background: #409eff; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border: 1px solid #ccc; padding: 10px; text-align: center; }
+    th { background: #f5f5f5; }
+    .detail-btn { background: #409eff; color: #fff; border: none; padding: 5px 10px; border-radius: 4px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 生成结算单 -->
+    <div class="create-bar">
+      <h3>生成财务结算单</h3>
+      <div class="form-item">
+        <label>结算类型：</label>
+        <select id="settlementType">
+          <option value="month">月度</option>
+          <option value="quarter">季度</option>
+          <option value="year">年度</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label>结算周期：</label>
+        <input type="text" id="settlementPeriod" placeholder="月度：2025-12 | 季度：2025-Q4 | 年度：2025">
+      </div>
+      <button onclick="createSettlement()">生成结算单</button>
+    </div>
+
+    <!-- 结算单列表 -->
+    <table id="settlementTable">
+      <thead>
+        <tr>
+          <th>结算ID</th>
+          <th>结算类型</th>
+          <th>结算周期</th>
+          <th>总售票数</th>
+          <th>总营收(元)</th>
+          <th>操作人</th>
+          <th>生成时间</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- 动态渲染结算单 -->
+      </tbody>
+    </table>
+  </div>
+
+  <script src="../../public/js/api.js"></script>
+  <script>
+    // 页面加载时查询结算单列表
+    window.onload = async function() {
+      await loadSettlements();
+    };
+
+    // 加载结算单列表
+    async function loadSettlements() {
+      try {
+        const result = await api.getSettlements();
+        const tbody = document.querySelector('#settlementTable tbody');
+        tbody.innerHTML = '';
+        
+        result.data.forEach(item => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${item.id}</td>
+            <td>${item.settlement_type === 'month' ? '月度' : (item.settlement_type === 'quarter' ? '季度' : '年度')}</td>
+            <td>${item.settlement_period}</td>
+            <td>${item.total_tickets_sold}</td>
+            <td>${item.total_revenue}</td>
+            <td>${item.admin_name || '未知'}</td>
+            <td>${item.create_time_cn}</td>
+            <td><button class="detail-btn" onclick="viewSettlementDetail(${item.id})">查看详情</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (err) {
+        alert(err.message || '加载结算单失败');
+      }
+    }
+
+    // 生成结算单
+    async function createSettlement() {
+      const settlementType = document.getElementById('settlementType').value;
+      const settlementPeriod = document.getElementById('settlementPeriod').value;
+
+      if (!settlementPeriod) {
+        alert('请输入结算周期');
+        return;
+      }
+
+      try {
+        await api.createSettlement({
+          settlement_type: settlementType,
+          settlement_period: settlementPeriod
+        });
+        alert('生成结算单成功');
+        await loadSettlements();
+      } catch (err) {
+        alert(err.message || '生成失败');
+      }
+    }
+
+    // 查看结算单详情
+    async function viewSettlementDetail(settlementId) {
+      try {
+        const result = await api.getSettlementDetail(settlementId);
+        const detail = result.data.settlement;
+        const orders = result.data.orders;
+        
+        // 拼接详情信息
+        let detailText = `
+          结算ID：${detail.id}
+          结算类型：${detail.settlement_type === 'month' ? '月度' : (detail.settlement_type === 'quarter' ? '季度' : '年度')}
+          结算周期：${detail.settlement_period}
+          总售票数：${detail.total_tickets_sold} 张
+          总营收：¥${detail.total_revenue} 元
+          操作人：${detail.admin_name || '未知'}
+          生成时间：${detail.create_time_cn}
+          
+          关联订单列表：
+        `;
+        orders.forEach(order => {
+          detailText += `
+            订单号：${order.order_no} | 线路：${order.route_name} | 数量：${order.buy_quantity} | 总价：¥${order.total_price}
+          `;
+        });
+
+        // 弹出详情（也可改为弹窗展示）
+        alert(detailText);
+      } catch (err) {
+        alert(err.message || '查看详情失败');
+      }
+    }
+  </script>
+</body>
+</html>
